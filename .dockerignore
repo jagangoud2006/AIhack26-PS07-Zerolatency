@@ -1,0 +1,40 @@
+# Version control & CI
+.git/
+.gitignore
+.github/
+
+# Virtual environments & Python caches
+.venv/
+venv/
+env/
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.pytest_cache/
+
+# Secrets & local environment overrides
+.env
+.env.*
+!.env.example
+*.key
+*.pem
+
+# Local runtime state & generated artifacts (persisted via Docker volumes instead)
+cache/
+database/*.db
+database/*.db-wal
+database/*.db-shm
+database/*.sqlite
+database/*.sqlite3
+data/road_network/matrix_*.json
+data/road_network/http_cache/
+outputs/*.pdf
+outputs/*.csv
+outputs/*.png
+
+# IDE & OS clutter
+.vscode/
+.DS_Store
+Thumbs.db
+

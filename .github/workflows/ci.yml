@@ -39,3 +39,40 @@ jobs:
       - name: Run tests
         run: pytest -q
 
+  docker:
+    name: Docker Build Validation
+    runs-on: ubuntu-latest
+    needs: test
+    timeout-minutes: 20
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build Docker image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: false
+          load: true
+          tags: routeopt-ai:ci
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Validate container storage & Streamlit healthcheck
+        run: |
+          docker run --rm routeopt-ai:ci python -c "from database.db import get_db; from src.data_loader import seed_database_if_empty; from src.road_network import get_road_network; db = get_db(); seed_database_if_empty(db, 10); g, meta = get_road_network(); assert meta['available'] and meta['nodes'] > 0; print('Container smoke OK:', meta)"
+          docker run -d --name routeopt-ci-smoke -p 8501:8501 routeopt-ai:ci
+          trap "docker rm -f routeopt-ci-smoke >/dev/null 2>&1 || true" EXIT
+          for i in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:8501/_stcore/health; then
+              echo "Streamlit healthcheck passed"
+              exit 0
+            fi
+            sleep 2
+          done
+          docker logs routeopt-ci-smoke
+          exit 1

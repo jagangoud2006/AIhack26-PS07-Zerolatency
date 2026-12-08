@@ -79,6 +79,59 @@ pytest -v
 
 ---
 
+## Docker Deployment
+
+RouteOpt AI includes production-ready Docker and Docker Compose configuration (`Dockerfile`, `.dockerignore`, `docker-compose.yml`, `.env.example`, and `.streamlit/config.toml`).
+
+### Prerequisites
+- Docker Engine 24+ (or Docker Desktop on Windows/macOS) with Docker Compose v2 (`docker compose`)
+
+### Quick Start with Docker Compose
+1. Optionally create a local environment file from the template:
+   ```bash
+   cp .env.example .env
+   ```
+2. Build and start the container:
+   ```bash
+   docker compose up --build
+   ```
+   Or run detached in the background:
+   ```bash
+   docker compose up --build -d
+   ```
+3. Open `http://localhost:8501` in your browser (or `http://localhost:${ROUTEOPT_PORT:-8501}` if you changed `ROUTEOPT_PORT`).
+
+### Build & Run with Docker CLI Directly
+```bash
+docker build -t routeopt-ai:latest .
+docker run -d --name routeopt-ai -p 8501:8501 \
+  -v routeopt_db:/app/storage/db \
+  -v routeopt_road_cache:/app/storage/road_network \
+  -v routeopt_outputs:/app/outputs \
+  routeopt-ai:latest
+```
+
+### Persistent Storage & Volumes
+The container runs as a non-root user (`appuser`) and persists runtime state in named Docker volumes without shadowing packaged code (`database/`) or seed datasets (`data/orders.csv`):
+
+| Host / Compose Volume | Container Path | Purpose |
+|---|---|---|
+| `routeopt_db` | `/app/storage/db` | SQLite database (`routeopt.db`, WAL files) |
+| `routeopt_road_cache` | `/app/storage/road_network` | Cached Kurnool GraphML road network (`kurnool_drive.graphml`) and OSMnx HTTP cache |
+| `routeopt_outputs` | `/app/outputs` | Generated PDF/CSV driver manifests and analytics reports |
+
+On first startup, if `kurnool_drive.graphml` is missing in `/app/storage/road_network`, RouteOpt AI automatically copies the packaged seed graph into the mounted volume so routing works immediately even offline.
+
+### Operations & Troubleshooting
+- **View logs**: `docker compose logs -f`
+- **Check container health**: `docker compose ps` (uses Streamlit's `/_stcore/health` endpoint on port `8501`)
+- **Stop while preserving data**: `docker compose down`
+- **Reset volumes completely** (deletes DB/cache/outputs): `docker compose down -v`
+- **Port 8501 already in use**: Set `ROUTEOPT_PORT=8502` in `.env` and restart with `docker compose up -d`.
+- **Host bind-mount permissions (Linux)**: Named volumes handle `appuser` (`UID 10001`) ownership automatically; if using host bind mounts, ensure the host directories are writable by UID `10001`.
+
+---
+
 ## Verified Performance & Baseline Comparison
 
 Measured on Windows CPU over the cached Kurnool OpenStreetMap road network (`28 km/h` assumed speed, `10s` OR-Tools time limit):

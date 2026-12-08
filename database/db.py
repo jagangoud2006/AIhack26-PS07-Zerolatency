@@ -24,11 +24,13 @@ class DatabaseManager:
 
     @contextmanager
     def connection(self) -> Iterator[sqlite3.Connection]:
-        """Yield a SQLite connection with row factory and foreign keys enabled."""
+        """Yield a SQLite connection with WAL journal mode, busy timeout, and foreign keys."""
+        self.db_path.parent.mkdir(parents=True, exist_ok=True)
         conn = sqlite3.connect(str(self.db_path), check_same_thread=False, timeout=30.0)
         conn.row_factory = sqlite3.Row
         try:
             conn.execute("PRAGMA foreign_keys = ON;")
+            conn.execute("PRAGMA busy_timeout = 30000;")
             yield conn
             conn.commit()
         except sqlite3.Error as exc:
@@ -39,8 +41,9 @@ class DatabaseManager:
             conn.close()
 
     def init_db(self) -> None:
-        """Create database tables, apply safe additive migrations, and seed defaults."""
+        """Create database tables, enable WAL concurrency mode, apply safe migrations, and seed defaults."""
         with self.connection() as conn:
+            conn.execute("PRAGMA journal_mode = WAL;")
             conn.executescript(SCHEMA_SQL)
             # Safe additive migrations for existing SQLite databases
             v_cols = {row["name"] for row in conn.execute("PRAGMA table_info(vehicles)").fetchall()}

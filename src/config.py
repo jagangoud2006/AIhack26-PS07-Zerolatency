@@ -1,13 +1,14 @@
 """Central configuration, palette tokens, and Kurnool defaults for RouteOpt AI."""
 
+import os
 from pathlib import Path
 
 BASE_DIR = Path(__file__).resolve().parent.parent
-DATA_DIR = BASE_DIR / "data"
-ROAD_NETWORK_DIR = DATA_DIR / "road_network"
-DATABASE_DIR = BASE_DIR / "database"
-DATABASE_PATH = DATABASE_DIR / "routeopt.db"
-OUTPUTS_DIR = BASE_DIR / "outputs"
+DATA_DIR = Path(os.getenv("ROUTEOPT_DATA_DIR", str(BASE_DIR / "data")))
+ROAD_NETWORK_DIR = Path(os.getenv("ROUTEOPT_ROAD_NETWORK_DIR", str(DATA_DIR / "road_network")))
+DATABASE_DIR = Path(os.getenv("ROUTEOPT_DATABASE_DIR", str(BASE_DIR / "database")))
+DATABASE_PATH = Path(os.getenv("ROUTEOPT_DATABASE_PATH", str(DATABASE_DIR / "routeopt.db")))
+OUTPUTS_DIR = Path(os.getenv("ROUTEOPT_OUTPUTS_DIR", str(BASE_DIR / "outputs")))
 ASSETS_DIR = BASE_DIR / "assets"
 DOCS_DIR = BASE_DIR / "docs"
 
@@ -63,14 +64,14 @@ KURNOOL_BOUNDS = {
 
 DEFAULT_SETTINGS = {
     "city_name": "Kurnool, Andhra Pradesh, India",
-    "default_speed_kmh": "28.0",
-    "solver_time_limit_sec": "15",
+    "default_speed_kmh": os.getenv("ROUTEOPT_DEFAULT_SPEED_KMH", "28.0"),
+    "solver_time_limit_sec": os.getenv("ROUTEOPT_SOLVER_TIME_LIMIT_SEC", "15"),
     "return_to_depot": "true",
     "allow_order_dropping": "true",
     "unassigned_penalty_base": "100000",
     "urgent_priority_multiplier": "4",
     "high_priority_multiplier": "2",
-    "osm_cache_filename": "kurnool_drive.graphml",
+    "osm_cache_filename": os.getenv("ROUTEOPT_OSM_CACHE_FILENAME", "kurnool_drive.graphml"),
     "demo_mode_label": "DEMONSTRATION DATA — Simulated Kurnool Last-Mile Operations",
 }
 

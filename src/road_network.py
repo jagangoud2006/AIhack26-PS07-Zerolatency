@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import logging
 import math
+import shutil
 from functools import lru_cache
 from pathlib import Path
 from typing import Any
@@ -12,7 +13,7 @@ from typing import Any
 import networkx as nx
 import osmnx as ox
 
-from src.config import KURNOOL_BOUNDS, ROAD_NETWORK_DIR
+from src.config import BASE_DIR, KURNOOL_BOUNDS, ROAD_NETWORK_DIR
 
 logger = logging.getLogger(__name__)
 
@@ -44,9 +45,21 @@ def haversine_meters(lat1: float, lon1: float, lat2: float, lon2: float) -> floa
 
 
 def get_default_graph_path(filename: str = "kurnool_drive.graphml") -> Path:
-    """Return path to the cached GraphML file."""
+    """
+    Return path to the cached GraphML file.
+    If ROAD_NETWORK_DIR is an external mounted volume without the file yet, copy the
+    packaged seed graph (if present) without overwriting existing cached data.
+    """
     ROAD_NETWORK_DIR.mkdir(parents=True, exist_ok=True)
-    return ROAD_NETWORK_DIR / filename
+    target = ROAD_NETWORK_DIR / filename
+    if not target.exists():
+        packaged_seed = BASE_DIR / "data" / "road_network" / filename
+        if packaged_seed.exists() and packaged_seed.resolve() != target.resolve():
+            try:
+                shutil.copy2(packaged_seed, target)
+            except OSError as exc:
+                logger.warning("Could not copy packaged seed graph %s: %s", packaged_seed, exc)
+    return target
 
 
 def get_graph_fingerprint(filename: str = "kurnool_drive.graphml", graph: nx.MultiDiGraph | None = None) -> str:
@@ -69,6 +82,7 @@ def download_and_cache_road_network(
 ) -> nx.MultiDiGraph:
     """Download drivable OSM road graph around Kurnool and cache as GraphML."""
     ox.settings.use_cache = True
+    ox.settings.cache_folder = str(ROAD_NETWORK_DIR / "http_cache")
     ox.settings.requests_timeout = 120
     graph = ox.graph_from_point(
         (center_lat, center_lon),
