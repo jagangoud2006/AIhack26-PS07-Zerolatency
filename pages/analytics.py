@@ -80,13 +80,22 @@ def render(db: DatabaseManager) -> None:
         )
 
     # Summary KPIs
+    comp_valid = bool(run_bundle.get("comparison_valid", True))
     k1, k2, k3, k4 = st.columns(4)
     with k1:
+        if comp_valid and run_bundle.get("distance_saved_pct") is not None:
+            s_val = f"{selected_run['distance_saved_pct']:.1f}%"
+            s_sub = f"{selected_run['distance_saved_km']:.2f} km saved vs baseline"
+            s_var = "success"
+        else:
+            s_val = "N/A"
+            s_sub = "Baseline vs OR-Tools order sets differ"
+            s_var = "warning"
         render_kpi_card(
             "Distance Saved",
-            f"{selected_run['distance_saved_pct']:.1f}%",
-            f"{selected_run['distance_saved_km']:.2f} km saved vs baseline",
-            variant="success",
+            s_val,
+            s_sub,
+            variant=s_var,
         )
     with k2:
         render_kpi_card(
@@ -98,7 +107,7 @@ def render(db: DatabaseManager) -> None:
         render_kpi_card(
             "On-Time Delivery Rate",
             f"{selected_run['optimised_on_time_pct']:.1f}%",
-            f"Baseline: {selected_run['baseline_on_time_pct']:.1f}%",
+            f"Assigned ({run_bundle.get('optimised_on_time_all_pct', selected_run['optimised_on_time_pct']):.1f}% of all requested)",
         )
     with k4:
         render_kpi_card(

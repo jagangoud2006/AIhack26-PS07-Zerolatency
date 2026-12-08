@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import logging
 import math
 from functools import lru_cache
@@ -16,8 +17,24 @@ from src.config import KURNOOL_BOUNDS, ROAD_NETWORK_DIR
 logger = logging.getLogger(__name__)
 
 
+def is_valid_coordinate(lat: Any, lon: Any) -> bool:
+    """Validate that latitude and longitude are finite non-zero WGS84 coordinates."""
+    try:
+        lat_f = float(lat)
+        lon_f = float(lon)
+    except (TypeError, ValueError):
+        return False
+    if not (math.isfinite(lat_f) and math.isfinite(lon_f)):
+        return False
+    if not (-90.0 <= lat_f <= 90.0) or not (-180.0 <= lon_f <= 180.0):
+        return False
+    if lat_f == 0.0 and lon_f == 0.0:
+        return False
+    return True
+
+
 def haversine_meters(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
-    """Compute great-circle Haversine distance in meters (used ONLY as fallback)."""
+    """Compute great-circle Haversine distance in meters (fallback / access-offset approximation)."""
     r_earth_m = 6_371_000.0
     phi1, phi2 = math.radians(lat1), math.radians(lat2)
     dphi = math.radians(lat2 - lat1)
@@ -30,6 +47,18 @@ def get_default_graph_path(filename: str = "kurnool_drive.graphml") -> Path:
     """Return path to the cached GraphML file."""
     ROAD_NETWORK_DIR.mkdir(parents=True, exist_ok=True)
     return ROAD_NETWORK_DIR / filename
+
+
+def get_graph_fingerprint(filename: str = "kurnool_drive.graphml", graph: nx.MultiDiGraph | None = None) -> str:
+    """Build a deterministic fingerprint from the GraphML file metadata and graph topology."""
+    path = get_default_graph_path(filename)
+    if not path.exists():
+        return "missing"
+    stat = path.stat()
+    node_cnt = graph.number_of_nodes() if graph is not None else -1
+    edge_cnt = graph.number_of_edges() if graph is not None else -1
+    raw = f"{path.name}:{stat.st_size}:{stat.st_mtime_ns}:{node_cnt}:{edge_cnt}"
+    return hashlib.sha256(raw.encode("utf-8")).hexdigest()[:16]
 
 
 def download_and_cache_road_network(
@@ -51,7 +80,12 @@ def download_and_cache_road_network(
     target = get_default_graph_path(filename)
     ox.save_graphml(graph, str(target))
     load_cached_road_network.cache_clear()
-    logger.info("Cached OSMnx road network (%d nodes, %d edges) to %s", graph.number_of_nodes(), graph.number_of_edges(), target)
+    logger.info(
+        "Cached OSMnx road network (%d nodes, %d edges) to %s",
+        graph.number_of_nodes(),
+        graph.number_of_edges(),
+        target,
+    )
     return graph
 
 
@@ -61,8 +95,7 @@ def load_cached_road_network(filename: str = "kurnool_drive.graphml") -> nx.Mult
     path = get_default_graph_path(filename)
     if not path.exists():
         return None
-    graph = ox.load_graphml(str(path))
-    return graph
+    return ox.load_graphml(str(path))
 
 
 def get_road_network(
@@ -82,6 +115,7 @@ def get_road_network(
                 "source": "haversine_fallback",
                 "error": str(exc),
                 "cache_path": str(path),
+                "fingerprint": "missing",
             }
 
     if graph is None:
@@ -90,6 +124,7 @@ def get_road_network(
             "source": "haversine_fallback",
             "error": f"Cached road network not found at {path}",
             "cache_path": str(path),
+            "fingerprint": "missing",
         }
 
     return graph, {
@@ -99,6 +134,7 @@ def get_road_network(
         "edges": graph.number_of_edges(),
         "cache_path": str(path),
         "cache_size_mb": round(path.stat().st_size / (1024 * 1024), 2) if path.exists() else 0.0,
+        "fingerprint": get_graph_fingerprint(filename, graph),
     }
 
 
@@ -107,39 +143,150 @@ def snap_coordinates_to_graph(
     locations: list[dict[str, Any]],
     max_snap_distance_m: float = 5000.0,
 ) -> dict[str, Any]:
-    """Snap a list of depot/order dicts with latitude & longitude to nearest road nodes."""
+    """
+    Snap depot/order coordinates to nearest road-network nodes while preserving
+    original coordinates, snapped node coordinates, and access snap distances.
+    """
     if not locations:
-        return {"node_ids": [], "snap_distances_m": [], "invalid_indices": []}
+        return {
+            "node_ids": [],
+            "original_coords": [],
+            "snapped_coords": [],
+            "snap_distances_m": [],
+            "invalid_indices": [],
+        }
 
-    lats = [float(loc["latitude"]) for loc in locations]
-    lons = [float(loc["longitude"]) for loc in locations]
-
-    # Note: osmnx.nearest_nodes takes X=longitudes, Y=latitudes
-    node_ids_arr, dists_arr = ox.nearest_nodes(graph, X=lons, Y=lats, return_dist=True)
-
-    # Note: when unprojected WGS84 graph is used, osmnx returns Euclidean degree distance unless projected;
-    # compute accurate Haversine snap distance in meters between input point and snapped node.
-    node_ids = [int(n) for n in node_ids_arr]
-    snap_distances_m: list[float] = []
+    n = len(locations)
+    node_ids: list[int | None] = [None] * n
+    original_coords: list[tuple[float, float] | None] = [None] * n
+    snapped_coords: list[tuple[float, float] | None] = [None] * n
+    snap_distances_m: list[float] = [0.0] * n
     invalid_indices: list[int] = []
 
-    for idx, (nid, loc) in enumerate(zip(node_ids, locations)):
-        node_data = graph.nodes[nid]
-        d_m = haversine_meters(
-            float(loc["latitude"]),
-            float(loc["longitude"]),
-            float(node_data["y"]),
-            float(node_data["x"]),
-        )
-        snap_distances_m.append(round(d_m, 1))
-        if d_m > max_snap_distance_m:
+    valid_idx: list[int] = []
+    valid_lats: list[float] = []
+    valid_lons: list[float] = []
+
+    for idx, loc in enumerate(locations):
+        lat = loc.get("latitude")
+        lon = loc.get("longitude")
+        if not is_valid_coordinate(lat, lon):
             invalid_indices.append(idx)
+            snap_distances_m[idx] = float("inf")
+            continue
+        lat_f, lon_f = float(lat), float(lon)
+        original_coords[idx] = (lat_f, lon_f)
+        valid_idx.append(idx)
+        valid_lats.append(lat_f)
+        valid_lons.append(lon_f)
+
+    if valid_idx:
+        # osmnx.nearest_nodes takes X=longitudes, Y=latitudes
+        snapped_arr, _ = ox.nearest_nodes(graph, X=valid_lons, Y=valid_lats, return_dist=True)
+        for pos, nid_raw in enumerate(snapped_arr):
+            orig_i = valid_idx[pos]
+            nid = int(nid_raw)
+            node_data = graph.nodes[nid]
+            s_lat = float(node_data["y"])
+            s_lon = float(node_data["x"])
+            o_lat, o_lon = original_coords[orig_i]  # type: ignore[misc]
+            d_m = haversine_meters(o_lat, o_lon, s_lat, s_lon)
+
+            node_ids[orig_i] = nid
+            snapped_coords[orig_i] = (s_lat, s_lon)
+            snap_distances_m[orig_i] = round(d_m, 2)
+            if d_m > max_snap_distance_m:
+                invalid_indices.append(orig_i)
 
     return {
         "node_ids": node_ids,
+        "original_coords": original_coords,
+        "snapped_coords": snapped_coords,
         "snap_distances_m": snap_distances_m,
-        "invalid_indices": invalid_indices,
+        "invalid_indices": sorted(set(invalid_indices)),
     }
+
+
+def get_road_polyline_with_status(
+    graph: nx.MultiDiGraph | None,
+    orig_lat: float,
+    orig_lon: float,
+    dest_lat: float,
+    dest_lon: float,
+    orig_node: int | None = None,
+    dest_node: int | None = None,
+    max_snap_distance_m: float = 5000.0,
+) -> dict[str, Any]:
+    """
+    Compute road-following [(lat, lon), ...] polyline between two points using NetworkX.
+    Returns explicit status so callers never misrepresent straight fallback segments as road paths.
+    """
+    if not (is_valid_coordinate(orig_lat, orig_lon) and is_valid_coordinate(dest_lat, dest_lon)):
+        return {
+            "coords": [],
+            "is_road_geometry": False,
+            "reason": "Invalid origin or destination coordinates.",
+        }
+
+    if graph is None:
+        return {
+            "coords": [(orig_lat, orig_lon), (dest_lat, dest_lon)],
+            "is_road_geometry": False,
+            "reason": "Road-network graph is unavailable (fallback straight segment).",
+        }
+
+    try:
+        u = orig_node if orig_node is not None else int(ox.nearest_nodes(graph, X=orig_lon, Y=orig_lat))
+        v = dest_node if dest_node is not None else int(ox.nearest_nodes(graph, X=dest_lon, Y=dest_lat))
+
+        u_dist = haversine_meters(orig_lat, orig_lon, float(graph.nodes[u]["y"]), float(graph.nodes[u]["x"]))
+        v_dist = haversine_meters(dest_lat, dest_lon, float(graph.nodes[v]["y"]), float(graph.nodes[v]["x"]))
+        if u_dist > max_snap_distance_m or v_dist > max_snap_distance_m:
+            return {
+                "coords": [(orig_lat, orig_lon), (dest_lat, dest_lon)],
+                "is_road_geometry": False,
+                "reason": "Endpoint falls outside road-network snap threshold (fallback straight segment).",
+            }
+
+        if u == v:
+            return {
+                "coords": [
+                    (orig_lat, orig_lon),
+                    (float(graph.nodes[u]["y"]), float(graph.nodes[u]["x"])),
+                    (dest_lat, dest_lon),
+                ],
+                "is_road_geometry": True,
+                "reason": "Shared nearest road node.",
+            }
+
+        node_path = nx.shortest_path(graph, u, v, weight="length")
+        coords: list[tuple[float, float]] = [(orig_lat, orig_lon)]
+
+        for a, b in zip(node_path[:-1], node_path[1:]):
+            edge_dict = graph.get_edge_data(a, b)
+            if not edge_dict:
+                continue
+            best_edge = min(edge_dict.values(), key=lambda d: float(d.get("length", 1e9)))
+            geom = best_edge.get("geometry")
+            if geom is not None:
+                for lon, lat in geom.coords:
+                    coords.append((float(lat), float(lon)))
+            else:
+                coords.append((float(graph.nodes[a]["y"]), float(graph.nodes[a]["x"])))
+                coords.append((float(graph.nodes[b]["y"]), float(graph.nodes[b]["x"])))
+
+        coords.append((dest_lat, dest_lon))
+        return {
+            "coords": coords,
+            "is_road_geometry": True,
+            "reason": "OSM road-network shortest path.",
+        }
+    except (nx.NetworkXNoPath, nx.NodeNotFound, KeyError, ValueError) as exc:
+        return {
+            "coords": [(orig_lat, orig_lon), (dest_lat, dest_lon)],
+            "is_road_geometry": False,
+            "reason": f"No drivable road path found ({exc}); straight fallback segment shown.",
+        }
 
 
 def get_road_polyline(
@@ -151,39 +298,13 @@ def get_road_polyline(
     orig_node: int | None = None,
     dest_node: int | None = None,
 ) -> list[tuple[float, float]]:
-    """
-    Compute actual road-following [(lat, lon), ...] polyline between two points using NetworkX.
-    Falls back to straight segment only when road graph or path is unavailable.
-    """
-    if graph is None:
-        return [(orig_lat, orig_lon), (dest_lat, dest_lon)]
-
-    try:
-        u = orig_node if orig_node is not None else int(ox.nearest_nodes(graph, X=orig_lon, Y=orig_lat))
-        v = dest_node if dest_node is not None else int(ox.nearest_nodes(graph, X=dest_lon, Y=dest_lat))
-        if u == v:
-            return [(orig_lat, orig_lon), (dest_lat, dest_lon)]
-
-        node_path = nx.shortest_path(graph, u, v, weight="length")
-        coords: list[tuple[float, float]] = [(orig_lat, orig_lon)]
-
-        for a, b in zip(node_path[:-1], node_path[1:]):
-            edge_dict = graph.get_edge_data(a, b)
-            if not edge_dict:
-                continue
-            # Pick shortest parallel edge
-            best_edge = min(edge_dict.values(), key=lambda d: float(d.get("length", 1e9)))
-            geom = best_edge.get("geometry")
-            if geom is not None:
-                # Shapely LineString has (lon, lat) coordinates
-                for lon, lat in geom.coords:
-                    coords.append((float(lat), float(lon)))
-            else:
-                coords.append((float(graph.nodes[a]["y"]), float(graph.nodes[a]["x"])))
-                coords.append((float(graph.nodes[b]["y"]), float(graph.nodes[b]["x"])))
-
-        coords.append((dest_lat, dest_lon))
-        return coords
-    except (nx.NetworkXNoPath, nx.NodeNotFound, KeyError, ValueError):
-        return [(orig_lat, orig_lon), (dest_lat, dest_lon)]
-
+    """Backward-compatible wrapper returning polyline coordinates."""
+    return get_road_polyline_with_status(
+        graph=graph,
+        orig_lat=orig_lat,
+        orig_lon=orig_lon,
+        dest_lat=dest_lat,
+        dest_lon=dest_lon,
+        orig_node=orig_node,
+        dest_node=dest_node,
+    )["coords"]

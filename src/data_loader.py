@@ -319,32 +319,57 @@ def seed_database_if_empty(db: DatabaseManager, order_count: int = 100) -> dict[
         inserted_orders = len(rows)
 
     if not existing_vehicles or existing_vehicles["cnt"] == 0:
-        v_rows = [
-            (
-                v["vehicle_id"],
-                v["registration_number"],
-                v["vehicle_type"],
-                v["max_capacity"],
-                v["current_load"],
-                v["driver_name"],
-                v["driver_contact"],
-                v["start_location_name"],
-                v["start_lat"],
-                v["start_lon"],
-                v["shift_start"],
-                v["shift_end"],
-                v["status"],
-                v["is_enabled"],
+        d_rows = []
+        v_rows = []
+        for idx, v in enumerate(DEFAULT_DEMO_VEHICLES, start=1):
+            d_id = f"DRV-KNL-{idx:02d}"
+            d_rows.append(
+                (
+                    d_id,
+                    v["driver_name"],
+                    v["driver_contact"],
+                    f"AP21-{202000 + idx}",
+                    DEFAULT_DEPOT["id"],
+                    "Active",
+                    1,
+                )
             )
-            for v in DEFAULT_DEMO_VEHICLES
-        ]
+            v_rows.append(
+                (
+                    v["vehicle_id"],
+                    v["registration_number"],
+                    v["vehicle_type"],
+                    v["max_capacity"],
+                    v["current_load"],
+                    d_id,
+                    v["driver_name"],
+                    v["driver_contact"],
+                    DEFAULT_DEPOT["id"],
+                    v["start_location_name"],
+                    v["start_lat"],
+                    v["start_lon"],
+                    v["shift_start"],
+                    v["shift_end"],
+                    v["status"],
+                    v["is_enabled"],
+                )
+            )
+        db.execute_many(
+            """
+            INSERT OR IGNORE INTO drivers (
+                driver_id, name, phone, license_number, warehouse_id, status, is_available
+            ) VALUES (?, ?, ?, ?, ?, ?, ?)
+            """,
+            d_rows,
+        )
         db.execute_many(
             """
             INSERT OR IGNORE INTO vehicles (
                 vehicle_id, registration_number, vehicle_type, max_capacity,
-                current_load, driver_name, driver_contact, start_location_name,
-                start_lat, start_lon, shift_start, shift_end, status, is_enabled
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                current_load, driver_id, driver_name, driver_contact, warehouse_id,
+                start_location_name, start_lat, start_lon, shift_start, shift_end,
+                status, is_enabled
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             v_rows,
         )
@@ -360,6 +385,7 @@ def reset_demo_dataset(db: DatabaseManager, order_count: int = 100) -> dict[str,
     db.execute("DELETE FROM urgent_events")
     db.execute("DELETE FROM orders")
     db.execute("DELETE FROM vehicles")
+    db.execute("DELETE FROM drivers")
     write_demo_orders_csv(DATA_DIR / "orders.csv", count=order_count)
     return seed_database_if_empty(db, order_count=order_count)
 

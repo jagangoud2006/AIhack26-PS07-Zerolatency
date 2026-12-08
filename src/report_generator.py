@@ -16,6 +16,7 @@ from reportlab.platypus import Image as RLImage
 from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
 
 from src.config import ASSETS_DIR, DEFAULT_DEPOT, OUTPUTS_DIR
+from src.time_utils import format_time_12h
 
 TEAL = colors.HexColor("#167D75")
 NAVY = colors.HexColor("#172A35")
@@ -43,9 +44,10 @@ def build_manifest_dataframe(route: dict[str, Any], depot_name: str = DEFAULT_DE
                 "Delivery Address": stop["customer_address"],
                 "Customer Contact": stop.get("customer_phone", ""),
                 "Package Demand (kg)": stop["demand"],
-                "Time Window": f"{stop['earliest_time']} - {stop['latest_time']}",
-                "Estimated Arrival": stop["arrival_time"],
-                "Estimated Departure": stop["departure_time"],
+                "Time Window": f"{format_time_12h(stop['earliest_time'])} - {format_time_12h(stop['latest_time'])}",
+                "Estimated Arrival": format_time_12h(stop["arrival_time"]),
+                "Service Start": format_time_12h(stop.get("service_start_time", stop["arrival_time"])),
+                "Estimated Departure": format_time_12h(stop["departure_time"]),
                 "Priority": stop["priority"],
                 "Leg Distance (km)": stop["leg_distance_km"],
                 "Cumulative Distance (km)": stop["cumulative_distance_km"],
@@ -179,9 +181,9 @@ def generate_manifest_pdf_bytes(
                 cell_style,
             ),
             Paragraph("<b>Shift Window</b>", cell_style),
-            Paragraph(f"{route['shift_start']} - {route['shift_end']}", cell_style),
+            Paragraph(f"{format_time_12h(route['shift_start'])} - {format_time_12h(route['shift_end'])}", cell_style),
             Paragraph("<b>Est. Finish</b>", cell_style),
-            Paragraph(str(route["estimated_finish_time"]), cell_style),
+            Paragraph(format_time_12h(str(route["estimated_finish_time"])), cell_style),
         ],
     ]
     meta_table = Table(meta_data, colWidths=[30 * mm, 64 * mm, 30 * mm, 52 * mm, 30 * mm, 62 * mm])
@@ -222,8 +224,8 @@ def generate_manifest_pdf_bytes(
                 Paragraph(str(stop["customer_address"]), cell_style),
                 Paragraph(str(stop.get("customer_phone") or "—"), cell_style),
                 Paragraph(f"{stop['demand']:.1f} kg", cell_style),
-                Paragraph(f"{stop['earliest_time']}-{stop['latest_time']}", cell_style),
-                Paragraph(str(stop["arrival_time"]), cell_style),
+                Paragraph(f"{format_time_12h(stop['earliest_time'])}-{format_time_12h(stop['latest_time'])}", cell_style),
+                Paragraph(format_time_12h(stop["arrival_time"]), cell_style),
                 Paragraph(str(stop["priority"]), cell_style),
                 Paragraph(f"{stop['leg_distance_km']:.2f}", cell_style),
             ]

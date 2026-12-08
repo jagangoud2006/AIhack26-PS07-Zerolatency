@@ -76,6 +76,16 @@ DEFAULT_SETTINGS = {
 
 ORDER_PRIORITIES = ["Normal", "High", "Urgent"]
 ORDER_STATUSES = ["Pending", "Assigned", "In Transit", "Delivered", "Failed"]
-VEHICLE_TYPES = ["2-Wheeler EV", "3-Wheeler Cargo", "Mini Van (Tata Ace)", "Light Truck (407)"]
+VEHICLE_TYPES = [
+    "Mini Van",
+    "Two-Wheeler",
+    "Three-Wheeler",
+    "Light Truck",
+    "2-Wheeler EV",
+    "3-Wheeler Cargo",
+    "Mini Van (Tata Ace)",
+    "Light Truck (407)",
+    "Other",
+]
 VEHICLE_STATUSES = ["Active", "In Transit", "Maintenance", "Disabled"]
 

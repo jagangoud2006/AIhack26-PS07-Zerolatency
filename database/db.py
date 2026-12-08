@@ -39,9 +39,56 @@ class DatabaseManager:
             conn.close()
 
     def init_db(self) -> None:
-        """Create database tables and seed default depot and settings if missing."""
+        """Create database tables, apply safe additive migrations, and seed defaults."""
         with self.connection() as conn:
             conn.executescript(SCHEMA_SQL)
+            # Safe additive migrations for existing SQLite databases
+            v_cols = {row["name"] for row in conn.execute("PRAGMA table_info(vehicles)").fetchall()}
+            if "warehouse_id" not in v_cols:
+                conn.execute(
+                    "ALTER TABLE vehicles ADD COLUMN warehouse_id TEXT DEFAULT 'WH-KNL-01'"
+                )
+            if "driver_id" not in v_cols:
+                conn.execute(
+                    "ALTER TABLE vehicles ADD COLUMN driver_id TEXT DEFAULT NULL"
+                )
+            ra_cols = {row["name"] for row in conn.execute("PRAGMA table_info(route_assignments)").fetchall()}
+            if "driver_id" not in ra_cols:
+                conn.execute(
+                    "ALTER TABLE route_assignments ADD COLUMN driver_id TEXT DEFAULT NULL"
+                )
+            # Backfill drivers table for existing vehicles missing driver_id
+            existing_vehicles = conn.execute(
+                "SELECT vehicle_id, driver_id, driver_name, driver_contact, warehouse_id, status FROM vehicles ORDER BY vehicle_id"
+            ).fetchall()
+            for idx, vrow in enumerate(existing_vehicles, start=1):
+                if not vrow["driver_id"]:
+                    d_id = f"DRV-KNL-{idx:02d}"
+                    # Avoid collision if a driver_id already exists with that ID
+                    while conn.execute("SELECT 1 FROM drivers WHERE driver_id = ?", (d_id,)).fetchone():
+                        idx += 1
+                        d_id = f"DRV-KNL-{idx:02d}"
+                    d_status = "Active" if vrow["status"] in ("Active", "In Transit") else "Inactive"
+                    d_avail = 1 if d_status == "Active" else 0
+                    conn.execute(
+                        """
+                        INSERT OR IGNORE INTO drivers (driver_id, name, phone, license_number, warehouse_id, status, is_available)
+                        VALUES (?, ?, ?, ?, ?, ?, ?)
+                        """,
+                        (
+                            d_id,
+                            vrow["driver_name"],
+                            vrow["driver_contact"],
+                            f"AP21-{202000 + idx}",
+                            vrow["warehouse_id"] or DEFAULT_DEPOT["id"],
+                            d_status,
+                            d_avail,
+                        ),
+                    )
+                    conn.execute(
+                        "UPDATE vehicles SET driver_id = ? WHERE vehicle_id = ?",
+                        (d_id, vrow["vehicle_id"]),
+                    )
             conn.execute(
                 """
                 INSERT OR IGNORE INTO warehouses (id, name, address, latitude, longitude, is_default)

@@ -85,10 +85,10 @@ Measured on Windows CPU over the cached Kurnool OpenStreetMap road network (`28 
 
 | Stops | Matrix Build (Uncached) | Baseline Distance | OR-Tools Optimised | Distance Saved | Solver Time | On-Time % |
 |---:|---:|---:|---:|---:|---:|---:|
-| 10 | 1.64 s | 29.06 km | 25.04 km | 13.82% | 10.02 s | 100.0% |
-| 20 | 0.92 s | 43.26 km | 34.06 km | 21.26% | 10.00 s | 100.0% |
-| 50 | 2.59 s | 111.73 km | 81.22 km | 27.31% | 10.01 s | 100.0% |
-| **100** | **5.75 s** | **217.28 km** | **121.57 km** | **44.05%** | **10.01 s** | **100.0%** |
+| 10 | 2.49 s | 30.75 km | 26.62 km | 13.41% | 10.03 s | 100.0% |
+| 20 | 1.40 s | 47.67 km | 38.47 km | 19.29% | 10.00 s | 100.0% |
+| 50 | 2.89 s | 121.50 km | 90.65 km | 25.39% | 10.00 s | 100.0% |
+| **100** | **5.05 s** | **235.43 km** | **137.45 km** | **41.62%** | **10.02 s** | **100.0%** |
 
 Full benchmark and pytest details are documented in [docs/test_report.md](docs/test_report.md).
 

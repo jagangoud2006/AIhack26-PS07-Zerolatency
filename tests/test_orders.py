@@ -24,7 +24,7 @@ def test_order_validation_rejects_bad_inputs():
     assert not ok
     assert any("Order ID" in e for e in errors)
     assert any("greater than 0" in e for e in errors)
-    assert any("before latest" in e for e in errors)
+    assert any("cannot be later than latest" in e for e in errors)
 
 
 def test_order_crud_and_duplicate_detection(tmp_path):

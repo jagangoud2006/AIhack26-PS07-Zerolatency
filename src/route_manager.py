@@ -1,4 +1,4 @@
-"""End-to-end route optimisation orchestration, SQLite persistence, and Folium road maps."""
+"""End-to-end route optimisation orchestration, fair comparison, SQLite persistence, and Folium maps."""
 
 from __future__ import annotations
 
@@ -13,11 +13,128 @@ from database.db import DatabaseManager
 from src.baseline import solve_nearest_neighbour_baseline
 from src.config import DEFAULT_DEPOT, PALETTE, VEHICLE_COLORS
 from src.distance_matrix import build_distance_and_time_matrix
-from src.eta_calculator import evaluate_route_schedule
 from src.fleet_manager import FleetManager
 from src.optimizer import solve_cvrptw_ortools
 from src.order_manager import OrderManager
-from src.road_network import get_road_network, get_road_polyline
+from src.road_network import get_road_network, get_road_polyline_with_status, is_valid_coordinate
+from src.time_utils import format_time_12h
+from src.warehouse_manager import WarehouseManager
+
+
+def validate_depot_payload(depot: dict[str, Any]) -> tuple[bool, list[str]]:
+    """Validate depot identifier and coordinates."""
+    errors: list[str] = []
+    if not str(depot.get("id", "")).strip():
+        errors.append("Depot identifier is required.")
+    if not str(depot.get("name", "")).strip():
+        errors.append("Depot name is required.")
+    if not is_valid_coordinate(depot.get("latitude"), depot.get("longitude")):
+        errors.append("Depot coordinates (latitude, longitude) are invalid.")
+    return (len(errors) == 0), errors
+
+
+def validate_optimisation_settings(
+    orders: list[dict[str, Any]],
+    vehicles: list[dict[str, Any]],
+    depot: dict[str, Any],
+    speed_kmh: float,
+    time_limit_sec: int,
+) -> tuple[bool, list[str]]:
+    """Validate inputs before building matrices or invoking OR-Tools."""
+    errors: list[str] = []
+    ok_depot, depot_errs = validate_depot_payload(depot)
+    if not ok_depot:
+        errors.extend(depot_errs)
+    if not orders:
+        errors.append("At least one delivery order must be selected.")
+    if not vehicles:
+        errors.append("At least one enabled vehicle must be selected.")
+    if speed_kmh <= 0 or speed_kmh > 120:
+        errors.append("Average road speed must be between 1 and 120 km/h.")
+    if time_limit_sec <= 0 or time_limit_sec > 300:
+        errors.append("Solver time limit must be between 1 and 300 seconds.")
+    for v in vehicles:
+        if float(v.get("max_capacity", 0)) <= 0:
+            errors.append(f"Vehicle {v.get('vehicle_id')} must have positive capacity.")
+        if float(v.get("current_load", 0)) < 0:
+            errors.append(f"Vehicle {v.get('vehicle_id')} cannot have negative current load.")
+    return (len(errors) == 0), errors
+
+
+def validate_and_compare_solutions(
+    baseline_res: dict[str, Any],
+    opt_res: dict[str, Any],
+    orders: list[dict[str, Any]],
+) -> dict[str, Any]:
+    """
+    Fairly compare Nearest-Neighbour Baseline vs Google OR-Tools CVRPTW.
+    Prevents misleading distance savings when the two algorithms serve different order sets
+    or when baseline distance is zero.
+    """
+    all_order_ids = [o["order_id"] for o in orders]
+    base_served = list(baseline_res.get("assigned_order_ids") or [
+        s["order_id"] for r in baseline_res.get("routes", []) for s in r.get("stops", [])
+    ])
+    opt_served = list(opt_res.get("assigned_order_ids") or [
+        s["order_id"] for r in opt_res.get("routes", []) for s in r.get("stops", [])
+    ])
+
+    base_set = set(base_served)
+    opt_set = set(opt_served)
+    common_served = [oid for oid in all_order_ids if oid in base_set and oid in opt_set]
+    only_baseline = [oid for oid in all_order_ids if oid in base_set and oid not in opt_set]
+    only_optimised = [oid for oid in all_order_ids if oid in opt_set and oid not in base_set]
+    base_unassigned = [oid for oid in all_order_ids if oid not in base_set]
+    opt_unassigned = [oid for oid in all_order_ids if oid not in opt_set]
+
+    base_dist = float(baseline_res.get("total_distance_km", 0.0))
+    opt_dist = float(opt_res.get("total_distance_km", 0.0))
+
+    same_order_set = (base_set == opt_set) and (len(base_set) > 0)
+    if not base_set and not opt_set:
+        comparable = False
+        reason = "Neither algorithm could serve any orders under the active constraints."
+    elif not same_order_set:
+        comparable = False
+        reason = (
+            f"Incomparable route totals: Baseline served {len(base_set)} order(s) while "
+            f"OR-Tools served {len(opt_set)} order(s)."
+        )
+    elif base_dist <= 0.0:
+        comparable = False
+        reason = "Baseline total distance is 0.0 km; percentage savings cannot be computed."
+    else:
+        comparable = True
+        reason = f"Valid apples-to-apples comparison across identical {len(common_served)} served orders."
+
+    if comparable:
+        saved_km: float | None = round(base_dist - opt_dist, 3)
+        saved_pct: float | None = round((saved_km / base_dist) * 100.0, 2)
+    else:
+        saved_km = None
+        saved_pct = None
+
+    return {
+        "comparable": comparable,
+        "comparison_note": reason,
+        "total_requested_orders": len(all_order_ids),
+        "baseline_distance_km": round(base_dist, 3),
+        "optimised_distance_km": round(opt_dist, 3),
+        "distance_saved_km": saved_km,
+        "distance_saved_pct": saved_pct,
+        "baseline_assigned_count": len(base_set),
+        "optimised_assigned_count": len(opt_set),
+        "common_served_orders": common_served,
+        "common_served_count": len(common_served),
+        "only_baseline_orders": only_baseline,
+        "only_optimised_orders": only_optimised,
+        "baseline_unassigned_orders": base_unassigned,
+        "optimised_unassigned_orders": opt_unassigned,
+        "baseline_on_time_assigned_pct": float(baseline_res.get("on_time_pct", 0.0)),
+        "optimised_on_time_assigned_pct": float(opt_res.get("on_time_pct", 0.0)),
+        "baseline_on_time_all_pct": float(baseline_res.get("on_time_pct_all_orders", 0.0)),
+        "optimised_on_time_all_pct": float(opt_res.get("on_time_pct_all_orders", 0.0)),
+    }
 
 
 class RouteManager:
@@ -30,12 +147,12 @@ class RouteManager:
 
     def get_default_depot(self) -> dict[str, Any]:
         """Return default warehouse/depot record from SQLite."""
-        row = self.db.fetch_one("SELECT * FROM warehouses WHERE is_default = 1 LIMIT 1")
-        return row if row else dict(DEFAULT_DEPOT)
+        wh = WarehouseManager(self.db).get_default_warehouse()
+        return wh if wh else dict(DEFAULT_DEPOT)
 
     def list_warehouses(self) -> list[dict[str, Any]]:
         """Return all configured warehouses."""
-        return self.db.fetch_all("SELECT * FROM warehouses ORDER BY is_default DESC, id ASC")
+        return WarehouseManager(self.db).list_warehouses()
 
     def run_optimisation(
         self,
@@ -53,6 +170,16 @@ class RouteManager:
         """Run both Nearest-Neighbour Baseline and OR-Tools CVRPTW on identical road matrices."""
         depot_rec = depot or self.get_default_depot()
 
+        ok_cfg, cfg_errors = validate_optimisation_settings(
+            orders=orders,
+            vehicles=vehicles,
+            depot=depot_rec,
+            speed_kmh=speed_kmh,
+            time_limit_sec=time_limit_sec,
+        )
+        if not ok_cfg:
+            raise ValueError("; ".join(cfg_errors))
+
         matrix_bundle = build_distance_and_time_matrix(
             depot=depot_rec,
             orders=orders,
@@ -62,6 +189,7 @@ class RouteManager:
         )
         dist_m = matrix_bundle["distance_matrix_m"]
         time_m = matrix_bundle["time_matrix_min"]
+        reach_m = matrix_bundle["reachability_matrix"]
 
         baseline_res = solve_nearest_neighbour_baseline(
             depot=depot_rec,
@@ -70,6 +198,7 @@ class RouteManager:
             distance_matrix_m=dist_m,
             speed_kmh=speed_kmh,
             return_to_depot=return_to_depot,
+            reachability_matrix=reach_m,
         )
 
         opt_res = solve_cvrptw_ortools(
@@ -82,13 +211,10 @@ class RouteManager:
             time_limit_sec=time_limit_sec,
             return_to_depot=return_to_depot,
             allow_order_dropping=allow_order_dropping,
+            reachability_matrix=reach_m,
         )
 
-        base_dist = float(baseline_res["total_distance_km"])
-        opt_dist = float(opt_res["total_distance_km"])
-        saved_km = round(base_dist - opt_dist, 3)
-        saved_pct = round((saved_km / base_dist) * 100.0, 2) if base_dist > 0 else 0.0
-
+        comparison = validate_and_compare_solutions(baseline_res, opt_res, orders)
         run_id = f"RUN-{datetime.now().strftime('%Y%m%d-%H%M%S')}-{uuid.uuid4().hex[:4].upper()}"
 
         bundle = {
@@ -96,6 +222,7 @@ class RouteManager:
             "created_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
             "depot": depot_rec,
             "distance_mode": matrix_bundle["distance_mode"],
+            "distance_methodology": matrix_bundle["distance_methodology"],
             "graph_meta": matrix_bundle["graph_meta"],
             "matrix_build_sec": matrix_bundle["matrix_build_sec"],
             "matrix_cache_hit": matrix_bundle.get("cache_hit", False),
@@ -105,17 +232,22 @@ class RouteManager:
             "return_to_depot": return_to_depot,
             "solver_status": opt_res["solver_status"],
             "solver_status_code": opt_res["solver_status_code"],
+            "verification_passed": opt_res.get("verification_passed", True),
+            "verification_errors": opt_res.get("verification_errors", []),
             "total_orders": len(orders),
             "assigned_orders": opt_res["assigned_orders"],
             "unassigned_orders": opt_res["unassigned_orders"],
             "unassigned_count": opt_res["unassigned_count"],
             "vehicles_used": opt_res["vehicles_used"],
-            "baseline_distance_km": base_dist,
-            "optimised_distance_km": opt_dist,
-            "distance_saved_km": saved_km,
-            "distance_saved_pct": saved_pct,
+            "baseline_distance_km": comparison["baseline_distance_km"],
+            "optimised_distance_km": comparison["optimised_distance_km"],
+            "distance_saved_km": comparison["distance_saved_km"],
+            "distance_saved_pct": comparison["distance_saved_pct"],
+            "comparison_valid": comparison["comparable"],
+            "comparison": comparison,
             "baseline_on_time_pct": baseline_res["on_time_pct"],
             "optimised_on_time_pct": opt_res["on_time_pct"],
+            "optimised_on_time_all_pct": opt_res.get("on_time_pct_all_orders", opt_res["on_time_pct"]),
             "baseline_exec_sec": baseline_res["execution_time_sec"],
             "solver_exec_sec": opt_res["execution_time_sec"],
             "total_travel_time_min": opt_res["total_travel_time_min"],
@@ -130,60 +262,33 @@ class RouteManager:
 
         return bundle
 
-    def save_run(self, bundle: dict[str, Any]) -> None:
-        """Persist an optimisation run, route assignments, and updated loads/order statuses."""
+    def save_run(self, bundle: dict[str, Any], extra_sql_fn: Any = None) -> None:
+        """Atomically persist an optimisation run, route assignments, order statuses, and fleet loads."""
         run_id = bundle["run_id"]
-        self.db.execute(
-            """
-            INSERT INTO optimisation_runs (
-                run_id, warehouse_id, distance_mode, speed_kmh, solver_limit_sec,
-                solver_status, total_orders, assigned_orders, unassigned_orders,
-                vehicles_used, baseline_distance_km, optimised_distance_km,
-                distance_saved_km, distance_saved_pct, baseline_on_time_pct,
-                optimised_on_time_pct, baseline_exec_sec, solver_exec_sec,
-                total_travel_time_min, notes, result_json
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-            """,
-            (
-                run_id,
-                bundle["depot"]["id"],
-                bundle["distance_mode"],
-                float(bundle["speed_kmh"]),
-                int(bundle["time_limit_sec"]),
-                bundle["solver_status"],
-                int(bundle["total_orders"]),
-                int(bundle["assigned_orders"]),
-                int(bundle["unassigned_count"]),
-                int(bundle["vehicles_used"]),
-                float(bundle["baseline_distance_km"]),
-                float(bundle["optimised_distance_km"]),
-                float(bundle["distance_saved_km"]),
-                float(bundle["distance_saved_pct"]),
-                float(bundle["baseline_on_time_pct"]),
-                float(bundle["optimised_on_time_pct"]),
-                float(bundle["baseline_exec_sec"]),
-                float(bundle["solver_exec_sec"]),
-                float(bundle["total_travel_time_min"]),
-                bundle.get("notes", ""),
-                json.dumps(bundle),
-            ),
-        )
+        saved_km_col = float(bundle["distance_saved_km"]) if bundle["distance_saved_km"] is not None else 0.0
+        saved_pct_col = float(bundle["distance_saved_pct"]) if bundle["distance_saved_pct"] is not None else 0.0
 
-        assign_rows = []
+        assign_rows: list[tuple[Any, ...]] = []
         assigned_ids: list[str] = []
+        delivered_ids: list[str] = []
         loads_by_vehicle: dict[str, float] = {}
 
         for route in bundle["routes"]:
             vid = route["vehicle_id"]
+            did = route.get("driver_id")
             loads_by_vehicle[vid] = float(route["total_load"])
             for stop in route["stops"]:
                 status = stop.get("delivery_status", "Assigned")
                 if status == "Pending":
                     status = "Assigned"
+                completed_at = (
+                    datetime.now().strftime("%Y-%m-%d %H:%M:%S") if status == "Delivered" else None
+                )
                 assign_rows.append(
                     (
                         run_id,
                         vid,
+                        did,
                         int(stop["stop_sequence"]),
                         stop["order_id"],
                         stop["arrival_time"],
@@ -191,30 +296,90 @@ class RouteManager:
                         float(stop["leg_distance_km"]),
                         float(stop["cumulative_distance_km"]),
                         float(stop["leg_travel_min"]),
-                        1 if stop.get("on_time", True) else 0,
+                        1 if stop.get("is_on_time", stop.get("on_time", True)) else 0,
                         status,
+                        completed_at,
                     )
                 )
-                if status != "Delivered":
+                if status == "Delivered":
+                    delivered_ids.append(stop["order_id"])
+                else:
                     assigned_ids.append(stop["order_id"])
 
-        self.db.execute_many(
-            """
-            INSERT INTO route_assignments (
-                run_id, vehicle_id, stop_sequence, order_id, arrival_time,
-                departure_time, leg_distance_km, cumulative_distance_km,
-                leg_travel_min, on_time, delivery_status
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-            """,
-            assign_rows,
-        )
+        with self.db.connection() as conn:
+            conn.execute(
+                """
+                INSERT INTO optimisation_runs (
+                    run_id, warehouse_id, distance_mode, speed_kmh, solver_limit_sec,
+                    solver_status, total_orders, assigned_orders, unassigned_orders,
+                    vehicles_used, baseline_distance_km, optimised_distance_km,
+                    distance_saved_km, distance_saved_pct, baseline_on_time_pct,
+                    optimised_on_time_pct, baseline_exec_sec, solver_exec_sec,
+                    total_travel_time_min, notes, result_json
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    run_id,
+                    bundle["depot"]["id"],
+                    bundle["distance_mode"],
+                    float(bundle["speed_kmh"]),
+                    int(bundle["time_limit_sec"]),
+                    bundle["solver_status"],
+                    int(bundle["total_orders"]),
+                    int(bundle["assigned_orders"]),
+                    int(bundle["unassigned_count"]),
+                    int(bundle["vehicles_used"]),
+                    float(bundle["baseline_distance_km"]),
+                    float(bundle["optimised_distance_km"]),
+                    saved_km_col,
+                    saved_pct_col,
+                    float(bundle["baseline_on_time_pct"]),
+                    float(bundle["optimised_on_time_pct"]),
+                    float(bundle["baseline_exec_sec"]),
+                    float(bundle["solver_exec_sec"]),
+                    float(bundle["total_travel_time_min"]),
+                    bundle.get("notes", ""),
+                    json.dumps(bundle),
+                ),
+            )
 
-        if assigned_ids:
-            self.order_mgr.update_order_statuses(assigned_ids, "Assigned")
-        if bundle.get("unassigned_orders"):
-            self.order_mgr.update_order_statuses(bundle["unassigned_orders"], "Pending")
+            if assign_rows:
+                conn.executemany(
+                    """
+                    INSERT INTO route_assignments (
+                        run_id, vehicle_id, driver_id, stop_sequence, order_id, arrival_time,
+                        departure_time, leg_distance_km, cumulative_distance_km,
+                        leg_travel_min, on_time, delivery_status, completed_at
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    """,
+                    assign_rows,
+                )
 
-        self.fleet_mgr.update_vehicle_loads(loads_by_vehicle)
+            if assigned_ids:
+                conn.executemany(
+                    "UPDATE orders SET status = 'Assigned', updated_at = CURRENT_TIMESTAMP WHERE order_id = ?",
+                    [(oid,) for oid in assigned_ids],
+                )
+            if delivered_ids:
+                conn.executemany(
+                    "UPDATE orders SET status = 'Delivered', updated_at = CURRENT_TIMESTAMP WHERE order_id = ?",
+                    [(oid,) for oid in delivered_ids],
+                )
+            if bundle.get("unassigned_orders"):
+                conn.executemany(
+                    "UPDATE orders SET status = 'Pending', updated_at = CURRENT_TIMESTAMP WHERE order_id = ?",
+                    [(oid,) for oid in bundle["unassigned_orders"]],
+                )
+
+            conn.execute("UPDATE vehicles SET current_load = 0")
+            if loads_by_vehicle:
+                conn.executemany(
+                    "UPDATE vehicles SET current_load = ? WHERE vehicle_id = ?",
+                    [(round(float(load), 2), vid) for vid, load in loads_by_vehicle.items()],
+                )
+
+            if extra_sql_fn is not None:
+                extra_sql_fn(conn)
 
     def get_latest_run(self) -> dict[str, Any] | None:
         """Load the latest persisted optimisation run bundle."""
@@ -247,33 +412,37 @@ class RouteManager:
         )
 
     def update_assignment_status(self, run_id: str, order_id: str, new_status: str) -> None:
-        """Update delivery status for a stop in both route_assignments and orders."""
+        """Update delivery status for a stop in both route_assignments and orders atomically."""
         completed_at = datetime.now().strftime("%Y-%m-%d %H:%M:%S") if new_status == "Delivered" else None
-        self.db.execute(
-            """
-            UPDATE route_assignments
-            SET delivery_status = ?, completed_at = ?
-            WHERE run_id = ? AND order_id = ?
-            """,
-            (new_status, completed_at, run_id, order_id),
-        )
-        self.order_mgr.update_order_statuses([order_id], new_status)
-
-        # Keep latest run JSON synced for display consistency
-        row = self.db.fetch_one("SELECT result_json FROM optimisation_runs WHERE run_id = ?", (run_id,))
-        if row:
-            data = json.loads(row["result_json"])
-            for route in data.get("routes", []):
-                for stop in route.get("stops", []):
-                    if stop["order_id"] == order_id:
-                        stop["delivery_status"] = new_status
-            self.db.execute(
-                "UPDATE optimisation_runs SET result_json = ? WHERE run_id = ?",
-                (json.dumps(data), run_id),
+        with self.db.connection() as conn:
+            conn.execute(
+                """
+                UPDATE route_assignments
+                SET delivery_status = ?, completed_at = ?
+                WHERE run_id = ? AND order_id = ?
+                """,
+                (new_status, completed_at, run_id, order_id),
             )
+            conn.execute(
+                "UPDATE orders SET status = ?, updated_at = CURRENT_TIMESTAMP WHERE order_id = ?",
+                (new_status, order_id),
+            )
+            row = conn.execute(
+                "SELECT result_json FROM optimisation_runs WHERE run_id = ?", (run_id,)
+            ).fetchone()
+            if row:
+                data = json.loads(row["result_json"])
+                for route in data.get("routes", []):
+                    for stop in route.get("stops", []):
+                        if stop["order_id"] == order_id:
+                            stop["delivery_status"] = new_status
+                conn.execute(
+                    "UPDATE optimisation_runs SET result_json = ? WHERE run_id = ?",
+                    (json.dumps(data), run_id),
+                )
 
 
-def build_routes_folium_map(
+def build_routes_folium_map_with_meta(
     depot: dict[str, Any],
     routes: list[dict[str, Any]],
     unassigned_orders: list[dict[str, Any]] | None = None,
@@ -281,14 +450,18 @@ def build_routes_folium_map(
     return_to_depot: bool = True,
     graph_filename: str = "kurnool_drive.graphml",
     highlighted_order_id: str | None = None,
-) -> folium.Map:
-    """Build an interactive Folium OpenStreetMap map with actual road-following route polylines."""
+) -> tuple[folium.Map, dict[str, Any]]:
+    """
+    Build an interactive Folium OpenStreetMap map distinguishing verified road-following segments
+    (solid polylines) from fallback straight segments (dashed warning polylines).
+    """
     center = [float(depot["latitude"]), float(depot["longitude"])]
     fmap = folium.Map(location=center, zoom_start=13, tiles="OpenStreetMap", control_scale=True)
 
     graph, _ = get_road_network(filename=graph_filename, download_if_missing=False)
+    fallback_segments: list[str] = []
+    road_segments_count = 0
 
-    # Depot marker
     folium.Marker(
         location=center,
         tooltip=f"Depot: {depot['name']}",
@@ -315,28 +488,41 @@ def build_routes_folium_map(
         if return_to_depot and stops:
             waypoints.append((float(depot["latitude"]), float(depot["longitude"])))
 
-        full_polyline: list[tuple[float, float]] = []
-        for (lat1, lon1), (lat2, lon2) in zip(waypoints[:-1], waypoints[1:]):
-            seg = get_road_polyline(graph, lat1, lon1, lat2, lon2)
-            if full_polyline and seg:
-                full_polyline.extend(seg[1:])
+        for seg_idx, ((lat1, lon1), (lat2, lon2)) in enumerate(zip(waypoints[:-1], waypoints[1:])):
+            seg_info = get_road_polyline_with_status(graph, lat1, lon1, lat2, lon2)
+            coords = seg_info["coords"]
+            if not coords:
+                continue
+            if seg_info["is_road_geometry"]:
+                road_segments_count += 1
+                folium.PolyLine(
+                    locations=coords,
+                    color=color,
+                    weight=4.5,
+                    opacity=0.88,
+                    tooltip=f"{vid} • OSM Road Leg #{seg_idx + 1} • {route['total_distance_km']:.2f} km total",
+                ).add_to(layer)
             else:
-                full_polyline.extend(seg)
-
-        if full_polyline:
-            folium.PolyLine(
-                locations=full_polyline,
-                color=color,
-                weight=4.5,
-                opacity=0.88,
-                tooltip=f"{vid} • {route['total_distance_km']:.2f} km • {route['stop_count']} stops",
-            ).add_to(layer)
+                fallback_segments.append(f"{vid} leg #{seg_idx + 1}: {seg_info['reason']}")
+                folium.PolyLine(
+                    locations=coords,
+                    color=PALETTE["danger"],
+                    weight=3.0,
+                    opacity=0.75,
+                    dash_array="6, 8",
+                    tooltip=f"FALLBACK LINE (Not road path): {seg_info['reason']}",
+                ).add_to(layer)
 
         for stop in stops:
             is_urgent = stop.get("priority") == "Urgent" or stop["order_id"] == highlighted_order_id
             border_color = PALETTE["danger"] if is_urgent else "#FFFFFF"
             badge_bg = PALETTE["accent_secondary"] if stop["order_id"] == highlighted_order_id else color
             seq = stop["stop_sequence"]
+            svc_start = format_time_12h(stop.get("service_start_time", stop["arrival_time"]))
+            arr_disp = format_time_12h(stop["arrival_time"])
+            dep_disp = format_time_12h(stop["departure_time"])
+            win_disp = f"{format_time_12h(stop['earliest_time'])} - {format_time_12h(stop['latest_time'])}"
+            wait_min = stop.get("waiting_minutes", 0.0)
 
             icon_html = (
                 f'<div style="background:{badge_bg};color:#FFFFFF;border:2px solid {border_color};'
@@ -350,15 +536,16 @@ def build_routes_folium_map(
                 f"<b>{stop['customer_name']}</b><br>"
                 f"{stop['customer_address']}<br>"
                 f"<b>Vehicle:</b> {vid} ({route['driver_name']})<br>"
-                f"<b>Demand:</b> {stop['demand']} kg | <b>Window:</b> {stop['earliest_time']}-{stop['latest_time']}<br>"
-                f"<b>Est. Arrival:</b> {stop['arrival_time']} | <b>Leg:</b> {stop['leg_distance_km']} km<br>"
+                f"<b>Demand:</b> {stop['demand']} kg | <b>Window:</b> {win_disp}<br>"
+                f"<b>Arrival:</b> {arr_disp} | <b>Wait:</b> {wait_min} min | <b>Service Start:</b> {svc_start}<br>"
+                f"<b>Departure:</b> {dep_disp} | <b>Leg:</b> {stop['leg_distance_km']} km<br>"
                 f"<b>Status:</b> {stop.get('delivery_status', 'Assigned')}"
                 f"</div>"
             )
             folium.Marker(
                 location=[float(stop["latitude"]), float(stop["longitude"])],
-                tooltip=f"#{seq} {stop['order_id']} — {stop['customer_name']} (ETA {stop['arrival_time']})",
-                popup=folium.Popup(popup_html, max_width=300),
+                tooltip=f"#{seq} {stop['order_id']} — {stop['customer_name']} (Arr {arr_disp} / Svc {svc_start})",
+                popup=folium.Popup(popup_html, max_width=310),
                 icon=folium.DivIcon(html=icon_html, icon_size=(24, 24), icon_anchor=(12, 12)),
             ).add_to(layer)
 
@@ -379,5 +566,31 @@ def build_routes_folium_map(
         un_layer.add_to(fmap)
 
     folium.LayerControl(collapsed=True).add_to(fmap)
-    return fmap
+    return fmap, {
+        "road_segments_count": road_segments_count,
+        "fallback_segments_count": len(fallback_segments),
+        "fallback_reasons": fallback_segments,
+        "graph_available": graph is not None,
+    }
 
+
+def build_routes_folium_map(
+    depot: dict[str, Any],
+    routes: list[dict[str, Any]],
+    unassigned_orders: list[dict[str, Any]] | None = None,
+    selected_vehicle_id: str = "All",
+    return_to_depot: bool = True,
+    graph_filename: str = "kurnool_drive.graphml",
+    highlighted_order_id: str | None = None,
+) -> folium.Map:
+    """Backward-compatible map builder returning only the Folium map object."""
+    fmap, _ = build_routes_folium_map_with_meta(
+        depot=depot,
+        routes=routes,
+        unassigned_orders=unassigned_orders,
+        selected_vehicle_id=selected_vehicle_id,
+        return_to_depot=return_to_depot,
+        graph_filename=graph_filename,
+        highlighted_order_id=highlighted_order_id,
+    )
+    return fmap

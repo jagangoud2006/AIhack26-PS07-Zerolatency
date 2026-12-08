@@ -1,4 +1,4 @@
-"""Live Route Tracking page with explicit simulated telemetry labels and progress controls."""
+"""Live Route Tracking page with 12-hour clock, simulated telemetry disclosures, and Map Legend."""
 
 from __future__ import annotations
 
@@ -9,10 +9,11 @@ from streamlit_folium import st_folium
 
 from database.db import DatabaseManager
 from src.config import PALETTE, VEHICLE_COLORS
-from src.order_manager import minutes_to_time_str, parse_time_to_minutes
-from src.road_network import get_road_network, get_road_polyline
+from src.order_manager import parse_time_to_minutes
+from src.road_network import get_road_network, get_road_polyline_with_status
 from src.route_manager import RouteManager
-from src.ui_components import render_kpi_card, render_page_header, render_simulation_banner
+from src.time_utils import format_time_12h, minutes_to_12h_str
+from src.ui_components import render_kpi_card, render_map_legend, render_page_header, render_simulation_banner
 
 
 def _interpolate_simulated_vehicle_position(
@@ -43,7 +44,7 @@ def _interpolate_simulated_vehicle_position(
             return (
                 prev_lat + frac * (s_lat - prev_lat),
                 prev_lon + frac * (s_lon - prev_lon),
-                f"En route to {stop['order_id']} (ETA {stop['arrival_time']})",
+                f"En route to {stop['order_id']} (ETA {format_time_12h(stop['arrival_time'])})",
             )
         if arr <= sim_time_min <= dep:
             return s_lat, s_lon, f"Serving {stop['order_id']} ({stop['customer_name']})"
@@ -58,10 +59,10 @@ def render(db: DatabaseManager) -> None:
     render_page_header(
         "RouteOpt AI / Live Route Tracking",
         "Route Monitoring & Delivery Progress",
-        "Track active vehicle dispatches, completed vs pending stops, and road-network ETAs.",
+        "Monitor active vehicle progress, completed vs pending stops, and estimated arrival times.",
     )
     render_simulation_banner(
-        "SIMULATED LIVE DATA — Real GPS hardware telemetry is not connected. Vehicle positions and ETAs are derived deterministically from cached OpenStreetMap road routes and configured speeds."
+        "SIMULATED LIVE DATA — Real GPS hardware telemetry is not connected. Vehicle positions and ETAs are simulated from cached OpenStreetMap routes and configured speeds."
     )
 
     route_mgr = RouteManager(db)
@@ -75,20 +76,19 @@ def render(db: DatabaseManager) -> None:
     assignments = route_mgr.get_run_assignments(latest_run["run_id"])
     status_by_order = {a["order_id"]: a["delivery_status"] for a in assignments}
 
-    # Controls: Refresh, Simulation Clock, Quick status advance
-    c1, c2, c3 = st.columns([2.2, 1.2, 1.0])
+    c1, c2, c3 = st.columns([2.2, 1.3, 0.9])
     with c1:
         sim_minutes = st.slider(
-            "Simulated Dispatch Clock (HH:MM)",
+            "Simulated Dispatch Time",
             min_value=8 * 60,
             max_value=19 * 60,
             value=11 * 60 + 15,
             step=15,
-            format="%d min",
         )
-        st.caption(f"Simulated Time: **{minutes_to_time_str(sim_minutes)}** (Run `{latest_run['run_id']}`)")
+        st.caption(f"Simulated Clock: **{minutes_to_12h_str(sim_minutes)}** · Warehouse: **{latest_run['depot']['name']}**")
     with c2:
-        if st.button("Sync DB Statuses to Sim Clock", type="secondary", use_container_width=True):
+        st.markdown("<div style='height:1.25rem'></div>", unsafe_allow_html=True)
+        if st.button("Sync Stop Statuses to Clock", type="secondary", use_container_width=True):
             for r in routes:
                 for s in r["stops"]:
                     dep_m = parse_time_to_minutes(s["departure_time"])
@@ -99,9 +99,10 @@ def render(db: DatabaseManager) -> None:
                         route_mgr.update_assignment_status(latest_run["run_id"], s["order_id"], "In Transit")
                     else:
                         route_mgr.update_assignment_status(latest_run["run_id"], s["order_id"], "Assigned")
-            st.success(f"Synced stop statuses to simulated time {minutes_to_time_str(sim_minutes)}.")
+            st.success(f"Synced stop statuses to {minutes_to_12h_str(sim_minutes)}.")
             st.rerun()
     with c3:
+        st.markdown("<div style='height:1.25rem'></div>", unsafe_allow_html=True)
         if st.button("Refresh View", type="primary", use_container_width=True):
             st.rerun()
 
@@ -111,18 +112,17 @@ def render(db: DatabaseManager) -> None:
 
     k1, k2, k3, k4 = st.columns(4)
     with k1:
-        render_kpi_card("Active Vehicles", f"{len(routes)}", "Dispatched from Kurnool Hub")
+        render_kpi_card("Active Vehicles", f"{len(routes)}", f"From {latest_run['depot']['name']}")
     with k2:
         render_kpi_card("Completed Stops", f"{completed_cnt}", f"of {len(status_by_order)} assigned stops", variant="success")
     with k3:
-        render_kpi_card("Pending / In Transit", f"{pending_cnt}", f"{in_transit_cnt} currently in transit", variant="warning")
+        render_kpi_card("Remaining Stops", f"{pending_cnt}", f"{in_transit_cnt} currently in transit", variant="warning")
     with k4:
         pct_done = (completed_cnt / len(status_by_order) * 100.0) if status_by_order else 0.0
-        render_kpi_card("Overall Progress", f"{pct_done:.1f}%", f"Clock: {minutes_to_time_str(sim_minutes)}")
+        render_kpi_card("Overall Progress", f"{pct_done:.1f}%", f"Clock: {minutes_to_12h_str(sim_minutes)}")
 
     st.markdown("<div style='height:0.6rem'></div>", unsafe_allow_html=True)
 
-    # Interactive Tracking Map (Simulated Live Positions)
     depot = latest_run["depot"]
     fmap = folium.Map(
         location=[float(depot["latitude"]), float(depot["longitude"])],
@@ -132,11 +132,12 @@ def render(db: DatabaseManager) -> None:
     graph, _ = get_road_network(filename=cfg.get("osm_cache_filename", "kurnool_drive.graphml"))
     folium.Marker(
         [float(depot["latitude"]), float(depot["longitude"])],
-        tooltip=f"Depot: {depot['name']}",
+        tooltip=f"Warehouse: {depot['name']}",
         icon=folium.Icon(color="darkblue", icon="warehouse", prefix="fa"),
     ).add_to(fmap)
 
     vehicle_telemetry_rows = []
+    fallback_count = 0
     for idx, route in enumerate(routes):
         vid = route["vehicle_id"]
         color = VEHICLE_COLORS[idx % len(VEHICLE_COLORS)]
@@ -145,32 +146,42 @@ def render(db: DatabaseManager) -> None:
         done_stops = [s for s in stops if status_by_order.get(s["order_id"], s.get("delivery_status")) == "Delivered"]
         rem_stops = [s for s in stops if status_by_order.get(s["order_id"], s.get("delivery_status")) != "Delivered"]
 
-        # Draw road route polyline
         pts = [(float(depot["latitude"]), float(depot["longitude"]))] + [
             (float(s["latitude"]), float(s["longitude"])) for s in stops
         ]
         if latest_run.get("return_to_depot", True):
             pts.append((float(depot["latitude"]), float(depot["longitude"])))
 
-        poly: list[tuple[float, float]] = []
         for (a1, o1), (a2, o2) in zip(pts[:-1], pts[1:]):
-            seg = get_road_polyline(graph, a1, o1, a2, o2)
-            poly.extend(seg[1:] if poly else seg)
-        if poly:
-            folium.PolyLine(poly, color=color, weight=3.5, opacity=0.75).add_to(fmap)
+            seg_info = get_road_polyline_with_status(graph, a1, o1, a2, o2)
+            coords = seg_info["coords"]
+            if not coords:
+                continue
+            if seg_info["is_road_geometry"]:
+                folium.PolyLine(coords, color=color, weight=3.5, opacity=0.75).add_to(fmap)
+            else:
+                fallback_count += 1
+                folium.PolyLine(
+                    coords,
+                    color=PALETTE["danger"],
+                    weight=2.5,
+                    opacity=0.7,
+                    dash_array="6, 8",
+                    tooltip=f"Fallback segment: {seg_info['reason']}",
+                ).add_to(fmap)
 
         for s in stops:
             st_val = status_by_order.get(s["order_id"], "Assigned")
             fill = PALETTE["success"] if st_val == "Delivered" else color
             folium.CircleMarker(
                 location=[float(s["latitude"]), float(s["longitude"])],
-                radius=5,
+                radius=5.5,
                 color="#FFFFFF",
                 weight=1.5,
                 fill=True,
                 fill_color=fill,
                 fill_opacity=0.95,
-                tooltip=f"{vid} #{s['stop_sequence']} {s['order_id']} ({st_val}) • ETA {s['arrival_time']}",
+                tooltip=f"{vid} #{s['stop_sequence']} {s['order_id']} ({st_val}) • ETA {format_time_12h(s['arrival_time'])}",
             ).add_to(fmap)
 
         sim_lat, sim_lon, sim_state = _interpolate_simulated_vehicle_position(depot, route, sim_minutes)
@@ -180,14 +191,14 @@ def render(db: DatabaseManager) -> None:
             icon=folium.Icon(color="orange", icon="truck", prefix="fa"),
         ).add_to(fmap)
 
-        next_eta = rem_stops[0]["arrival_time"] if rem_stops else route["estimated_finish_time"]
+        next_eta_raw = rem_stops[0]["arrival_time"] if rem_stops else route["estimated_finish_time"]
         vehicle_telemetry_rows.append(
             {
                 "Vehicle ID": vid,
                 "Driver": route["driver_name"],
                 "Completed": len(done_stops),
                 "Pending": len(rem_stops),
-                "Next Stop / Finish ETA": next_eta,
+                "Next Stop / Finish ETA": format_time_12h(next_eta_raw),
                 "Route Distance (km)": route["total_distance_km"],
                 "Simulated Status": sim_state,
                 "Progress": round(len(done_stops) / max(1, len(stops)) * 100.0, 1),
@@ -196,9 +207,18 @@ def render(db: DatabaseManager) -> None:
 
     map_col, list_col = st.columns([1.45, 1.05], gap="large")
     with map_col:
-        st_folium(fmap, height=480, use_container_width=True, returned_objects=[])
+        st_folium(fmap, height=470, use_container_width=True, returned_objects=[])
+        legend_items = [
+            {"color": "#0038A8", "shape": "circle", "label": f"Warehouse ({depot['name']})"},
+            {"color": "#FF8C00", "shape": "circle", "label": "Simulated Vehicle Position"},
+            {"color": PALETTE["success"], "shape": "circle", "label": "Completed Stop (Delivered)"},
+        ]
+        if fallback_count > 0:
+            legend_items.append({"color": PALETTE["danger"], "shape": "dashed", "label": "Fallback Line"})
+        render_map_legend(items=legend_items, routes=routes, title="Tracking Map Legend")
+
     with list_col:
-        st.markdown("#### Active Vehicle Progress (Simulated)")
+        st.markdown("#### Vehicle Progress (Simulated)")
         for row in vehicle_telemetry_rows:
             with st.container(border=True):
                 st.markdown(f"**{row['Vehicle ID']}** · {row['Driver']} — `{row['Simulated Status']}`")
@@ -214,8 +234,12 @@ def render(db: DatabaseManager) -> None:
         a for a in assignments if chosen_vid == "All" or a["vehicle_id"] == chosen_vid
     ]
     if filtered_assign:
+        assign_df = pd.DataFrame(filtered_assign).copy()
+        for tcol in ["arrival_time", "earliest_time", "latest_time"]:
+            if tcol in assign_df.columns:
+                assign_df[tcol] = assign_df[tcol].apply(format_time_12h)
         st.dataframe(
-            pd.DataFrame(filtered_assign)[
+            assign_df[
                 [
                     "vehicle_id",
                     "stop_sequence",
@@ -233,7 +257,6 @@ def render(db: DatabaseManager) -> None:
             height=290,
         )
 
-        # Manual status update for individual stop
         sc1, sc2, sc3 = st.columns([2, 1.2, 1])
         with sc1:
             upd_oid = st.selectbox("Select Stop Order ID", [a["order_id"] for a in filtered_assign])
@@ -245,4 +268,3 @@ def render(db: DatabaseManager) -> None:
                 route_mgr.update_assignment_status(latest_run["run_id"], upd_oid, new_stat)
                 st.success(f"Updated {upd_oid} -> {new_stat}")
                 st.rerun()
-

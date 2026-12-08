@@ -33,35 +33,55 @@ def compute_dashboard_kpis(db: DatabaseManager, run_id: str | None = None) -> di
         )
 
     total_orders = len(orders)
-    active_vehicles = sum(1 for v in vehicles if v["is_enabled"] == 1 and v["status"] in ("Active", "In Transit"))
+    enabled_vehicles = sum(1 for v in vehicles if v["is_enabled"] == 1 and v["status"] in ("Active", "In Transit"))
+    moving_vehicles = sum(1 for v in vehicles if v["status"] == "In Transit")
     pending_deliveries = sum(1 for o in orders if o["status"] in ("Pending", "Assigned", "In Transit"))
     delivered_count = sum(1 for o in orders if o["status"] == "Delivered")
+    failed_count = sum(1 for o in orders if o["status"] == "Failed")
 
     if run_row:
+        run_data = json.loads(run_row["result_json"])
         baseline_dist = float(run_row["baseline_distance_km"])
         optimised_dist = float(run_row["optimised_distance_km"])
-        saved_pct = float(run_row["distance_saved_pct"])
+        comparison_valid = bool(run_data.get("comparison_valid", True))
+        saved_pct = (
+            float(run_data["distance_saved_pct"])
+            if comparison_valid and run_data.get("distance_saved_pct") is not None
+            else None
+        )
         on_time_pct = float(run_row["optimised_on_time_pct"])
+        on_time_all_pct = float(run_data.get("optimised_on_time_all_pct", on_time_pct))
         exec_time_sec = float(run_row["solver_exec_sec"])
-        run_data = json.loads(run_row["result_json"])
+        assigned_in_run = int(run_row["assigned_orders"])
+        unassigned_in_run = int(run_row["unassigned_orders"])
     else:
         baseline_dist = 0.0
         optimised_dist = 0.0
-        saved_pct = 0.0
+        comparison_valid = False
+        saved_pct = None
         on_time_pct = 0.0
+        on_time_all_pct = 0.0
         exec_time_sec = 0.0
+        assigned_in_run = 0
+        unassigned_in_run = 0
         run_data = None
 
     return {
         "total_orders": total_orders,
-        "active_vehicles": active_vehicles,
+        "assigned_in_run": assigned_in_run,
+        "unassigned_in_run": unassigned_in_run,
+        "active_vehicles": enabled_vehicles,
+        "moving_vehicles": moving_vehicles,
         "total_vehicles": len(vehicles),
         "baseline_distance_km": baseline_dist,
         "optimised_distance_km": optimised_dist,
         "distance_saved_pct": saved_pct,
+        "comparison_valid": comparison_valid,
         "on_time_pct": on_time_pct,
+        "on_time_all_pct": on_time_all_pct,
         "pending_deliveries": pending_deliveries,
         "delivered_count": delivered_count,
+        "failed_count": failed_count,
         "solver_exec_sec": exec_time_sec,
         "latest_run": run_row,
         "latest_run_data": run_data,

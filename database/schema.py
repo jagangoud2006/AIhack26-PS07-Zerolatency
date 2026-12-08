@@ -31,17 +31,30 @@ CREATE TABLE IF NOT EXISTS orders (
     updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
+CREATE TABLE IF NOT EXISTS drivers (
+    driver_id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    phone TEXT NOT NULL,
+    license_number TEXT DEFAULT '',
+    warehouse_id TEXT DEFAULT 'WH-KNL-01',
+    status TEXT NOT NULL DEFAULT 'Active' CHECK (status IN ('Active', 'On Leave', 'Inactive')),
+    is_available INTEGER NOT NULL DEFAULT 1,
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
 CREATE TABLE IF NOT EXISTS vehicles (
     vehicle_id TEXT PRIMARY KEY,
     registration_number TEXT NOT NULL UNIQUE,
     vehicle_type TEXT NOT NULL,
     max_capacity REAL NOT NULL CHECK (max_capacity > 0),
     current_load REAL NOT NULL DEFAULT 0 CHECK (current_load >= 0),
+    driver_id TEXT DEFAULT NULL,
     driver_name TEXT NOT NULL,
     driver_contact TEXT NOT NULL,
     start_location_name TEXT NOT NULL,
     start_lat REAL NOT NULL,
     start_lon REAL NOT NULL,
+    warehouse_id TEXT DEFAULT 'WH-KNL-01',
     shift_start TEXT NOT NULL,
     shift_end TEXT NOT NULL,
     status TEXT NOT NULL DEFAULT 'Active' CHECK (status IN ('Active', 'In Transit', 'Maintenance', 'Disabled')),
@@ -78,6 +91,7 @@ CREATE TABLE IF NOT EXISTS route_assignments (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     run_id TEXT NOT NULL,
     vehicle_id TEXT NOT NULL,
+    driver_id TEXT DEFAULT NULL,
     stop_sequence INTEGER NOT NULL,
     order_id TEXT NOT NULL,
     arrival_time TEXT NOT NULL,

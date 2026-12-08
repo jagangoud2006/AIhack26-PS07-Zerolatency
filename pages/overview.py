@@ -16,6 +16,7 @@ from src.analytics import (
 from src.fleet_manager import FleetManager
 from src.order_manager import OrderManager
 from src.route_manager import RouteManager
+from src.time_utils import format_time_12h
 from src.ui_components import render_kpi_card, render_page_header, render_simulation_banner
 
 
@@ -79,13 +80,13 @@ def render(db: DatabaseManager) -> None:
         render_kpi_card(
             "Total Orders",
             f"{len(filtered_orders)}",
-            f"{kpis['delivered_count']} delivered • {kpis['total_orders']} total in DB",
+            f"{kpis['delivered_count']} delivered • {kpis['assigned_in_run']} assigned • {kpis['unassigned_in_run']} unassigned",
         )
     with r1[1]:
         render_kpi_card(
-            "Active Vehicles",
+            "Enabled Vehicles",
             f"{kpis['active_vehicles']} / {kpis['total_vehicles']}",
-            f"{latest_run['vehicles_used'] if latest_run else 0} dispatched in run",
+            f"{latest_run['vehicles_used'] if latest_run else 0} dispatched • {kpis['moving_vehicles']} in transit",
         )
     with r1[2]:
         render_kpi_card(
@@ -105,17 +106,23 @@ def render(db: DatabaseManager) -> None:
     st.markdown("<div style='height:0.65rem'></div>", unsafe_allow_html=True)
     r2 = st.columns(4)
     with r2[0]:
+        if kpis["comparison_valid"] and kpis["distance_saved_pct"] is not None:
+            saved_val = f"{kpis['distance_saved_pct']:.1f}%"
+            saved_delta = f"{(kpis['baseline_distance_km'] - kpis['optimised_distance_km']):.1f} km reduced (matched set)"
+        else:
+            saved_val = "N/A"
+            saved_delta = "Baseline vs OR-Tools order sets differ"
         render_kpi_card(
             "Distance Saved",
-            f"{kpis['distance_saved_pct']:.1f}%",
-            f"{(kpis['baseline_distance_km'] - kpis['optimised_distance_km']):.1f} km reduced",
-            variant="success",
+            saved_val,
+            saved_delta,
+            variant="success" if kpis["comparison_valid"] else "warning",
         )
     with r2[1]:
         render_kpi_card(
             "On-Time Deliveries",
             f"{kpis['on_time_pct']:.1f}%",
-            "Within customer delivery windows",
+            f"Of assigned ({kpis['on_time_all_pct']:.1f}% of all requested)",
         )
     with r2[2]:
         render_kpi_card(
@@ -181,7 +188,7 @@ def render(db: DatabaseManager) -> None:
                 "Type": v["vehicle_type"],
                 "Driver": v["driver_name"],
                 "Load (kg)": f"{v['current_load']:.1f} / {v['max_capacity']:.0f}",
-                "Shift": f"{v['shift_start']}-{v['shift_end']}",
+                "Shift": f"{format_time_12h(v['shift_start'])} – {format_time_12h(v['shift_end'])}",
                 "Status": v["status"],
             }
             for v in vehicles
@@ -191,6 +198,8 @@ def render(db: DatabaseManager) -> None:
     st.subheader("Recent Orders")
     recent_df = pd.DataFrame(filtered_orders[:15])
     if not recent_df.empty:
+        recent_df["earliest_time"] = recent_df["earliest_time"].apply(format_time_12h)
+        recent_df["latest_time"] = recent_df["latest_time"].apply(format_time_12h)
         display_cols = [
             "order_id",
             "customer_name",
