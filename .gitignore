@@ -1,0 +1,33 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+*.egg-info/
+.pytest_cache/
+
+# Data & Runtime Outputs
+cache/
+database/*.db
+database/*.sqlite
+database/*.sqlite3
+data/road_network/matrix_*.json
+data/road_network/*.pkl
+data/road_network/*.npz
+outputs/*.pdf
+outputs/*.csv
+outputs/*.png
+
+# Environment & Secrets
+.env
+.env.*
+*.key
+*.pem
+
+# IDE
+.vscode/*
+!.vscode/settings.json
+.DS_Store
+Thumbs.db
+

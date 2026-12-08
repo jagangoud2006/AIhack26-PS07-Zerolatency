@@ -1,0 +1,101 @@
+order_id,customer_name,customer_address,latitude,longitude,demand,earliest_time,latest_time,service_duration_min,priority,status,customer_phone,is_demo
+ORD-KNL-001,Sri Venkateswara Medicals (Rajvihar Circle),"Plot 17, MG Road, Rajvihar Circle, Kurnool, AP",15.826005,78.036221,26.0,10:00,13:30,4,Normal,Pending,+91-94401-51017,1
+ORD-KNL-002,Rayalaseema Mart (Bellary Chowrasta),"Plot 24, Bellary Main Road, Bellary Chowrasta, Kurnool, AP",15.824319,78.031216,30.0,11:00,14:30,8,Normal,Pending,+91-94402-51034,1
+ORD-KNL-003,Kurnool Fresh Grocers (C-Camp),"Plot 31, C-Camp Quarters Road, C-Camp, Kurnool, AP",15.818654,78.048902,22.0,12:00,15:30,8,High,Pending,+91-94403-51051,1
+ORD-KNL-004,Tungabhadra Electronics (B-Camp),"Plot 38, B-Camp Main Road, B-Camp, Kurnool, AP",15.809223,78.053759,6.0,12:00,15:30,4,Normal,Pending,+91-94404-51068,1
+ORD-KNL-005,Nandi Agro Supplies (Nandyal Checkpost),"Plot 45, NH-40 Nandyal Road, Nandyal Checkpost, Kurnool, AP",15.805417,78.064144,22.0,14:00,17:30,6,Normal,Pending,+91-94405-51085,1
+ORD-KNL-006,Balaji Textiles (Kallur),"Plot 52, Kallur Estate Road, Kallur, Kurnool, AP",15.836998,78.013313,15.0,14:00,17:30,10,Normal,Pending,+91-94406-51102,1
+ORD-KNL-007,Srinivasa Hardware (Budhawarpet),"Plot 59, Old Town Bazaar Road, Budhawarpet, Kurnool, AP",15.834647,78.046374,6.0,08:30,11:00,10,High,Pending,+91-94407-51119,1
+ORD-KNL-008,Deccan Pharma Distributors (Santosh Nagar),"Plot 66, Santosh Nagar 2nd Cross, Santosh Nagar, Kurnool, AP",15.81732,78.039443,30.0,08:30,11:00,4,Normal,Pending,+91-94408-51136,1
+ORD-KNL-009,Royal Bakers & Dairy (Telecom Nagar),"Plot 73, Telecom Colony Avenue, Telecom Nagar, Kurnool, AP",15.816843,78.032098,22.0,09:00,12:00,4,Normal,Pending,+91-94409-51153,1
+ORD-KNL-010,Kallur Super Bazaar (Gayatri Estate),"Plot 80, Gayatri Nagar Main Rd, Gayatri Estate, Kurnool, AP",15.823731,78.04752,22.0,09:00,12:00,8,Urgent,Pending,+91-94400-51170,1
+ORD-KNL-011,Ganga Book Depot (Birla Compound),"Plot 87, Birla Gate Road, Birla Compound, Kurnool, AP",15.829548,78.044001,30.0,10:00,13:30,8,Normal,Pending,+91-94401-51187,1
+ORD-KNL-012,Vijaya Opticals (Venkataramana Colony),"Plot 94, VR Colony Road, Venkataramana Colony, Kurnool, AP",15.825167,78.031573,18.0,12:00,15:30,8,Normal,Pending,+91-94402-51204,1
+ORD-KNL-013,Anjaneya Traders (Srinagar Colony),"Plot 12, Srinagar Park Lane, Srinagar Colony, Kurnool, AP",15.809598,78.041663,30.0,11:00,14:30,5,High,Pending,+91-94403-51221,1
+ORD-KNL-014,Lakshmi Provision Store (Maddur Nagar),"Plot 19, Maddur Nagar Bypass, Maddur Nagar, Kurnool, AP",15.806618,78.048487,26.0,14:00,17:30,4,Normal,Pending,+91-94404-51238,1
+ORD-KNL-015,Sai Krupa Diagnostics (Prakash Nagar),"Plot 26, Prakash Nagar St, Prakash Nagar, Kurnool, AP",15.837152,78.031507,8.5,14:00,17:30,5,Normal,Pending,+91-94405-51255,1
+ORD-KNL-016,Pragati Stationery (Abbas Nagar),"Plot 33, Abbas Nagar Road, Abbas Nagar, Kurnool, AP",15.820457,78.017925,22.0,08:30,11:00,8,Normal,Pending,+91-94406-51272,1
+ORD-KNL-017,A1 Mobile Hub (Roza Area),"Plot 40, Fort Road, Roza Area, Kurnool, AP",15.83843,78.055061,26.0,08:30,11:00,10,High,Pending,+91-94407-51289,1
+ORD-KNL-018,Maruthi Auto Spares (Joharapuram),"Plot 47, Tungabhadra Bank Road, Joharapuram, Kurnool, AP",15.843756,78.047385,26.0,09:30,12:30,10,Normal,Pending,+91-94408-51306,1
+ORD-KNL-019,Surya Home Appliances (Gooty Road),"Plot 54, Gooty Petrol Bunk Rd, Gooty Road, Kurnool, AP",15.813907,78.027061,18.0,09:30,12:30,5,Normal,Pending,+91-94409-51323,1
+ORD-KNL-020,Kaveri Kirana & General (Panchalingala),"Plot 61, NH-44 North Service Rd, Panchalingala, Kurnool, AP",15.853237,78.02486,4.5,09:30,12:30,10,Urgent,Pending,+91-94400-51340,1
+ORD-KNL-021,Sri Venkateswara Medicals #2,"Plot 68, Mamidalapadu Cross, Mamidalapadu, Kurnool, AP",15.846001,78.05905,22.0,11:00,14:30,5,Normal,Pending,+91-94401-51357,1
+ORD-KNL-022,Rayalaseema Mart #2,"Plot 75, Deva Nagar Lane 4, Deva Nagar, Kurnool, AP",15.824377,78.054979,26.0,12:00,15:30,8,Normal,Pending,+91-94402-51374,1
+ORD-KNL-023,Kurnool Fresh Grocers #2,"Plot 82, Ashok Nagar Main Rd, Ashok Nagar, Kurnool, AP",15.82754,78.034921,12.5,13:00,16:30,8,High,Pending,+91-94403-51391,1
+ORD-KNL-024,Tungabhadra Electronics #2,"Plot 89, Medical College Rd, Sunkesula Road, Kurnool, AP",15.837968,78.021826,26.0,14:00,17:30,8,Normal,Pending,+91-94404-51408,1
+ORD-KNL-025,Nandi Agro Supplies #2,"Plot 96, Shareen Nagar Cross, Adoni Road, Kurnool, AP",15.827207,78.011138,18.0,08:30,11:00,8,Normal,Pending,+91-94405-51425,1
+ORD-KNL-026,Balaji Textiles #2,"Plot 14, MG Road, Rajvihar Circle, Kurnool, AP",15.832245,78.037448,22.0,08:30,11:00,4,Normal,Pending,+91-94406-51442,1
+ORD-KNL-027,Srinivasa Hardware #2,"Plot 21, Bellary Main Road, Bellary Chowrasta, Kurnool, AP",15.819079,78.030896,8.5,09:00,12:00,4,High,Pending,+91-94407-51459,1
+ORD-KNL-028,Deccan Pharma Distributors #2,"Plot 28, C-Camp Quarters Road, C-Camp, Kurnool, AP",15.8134,78.04809,26.0,09:00,12:00,10,Normal,Pending,+91-94408-51476,1
+ORD-KNL-029,Royal Bakers & Dairy #2,"Plot 35, B-Camp Main Road, B-Camp, Kurnool, AP",15.813433,78.050682,30.0,09:30,12:30,10,Normal,Pending,+91-94409-51493,1
+ORD-KNL-030,Kallur Super Bazaar #2,"Plot 42, NH-40 Nandyal Road, Nandyal Checkpost, Kurnool, AP",15.809268,78.062915,15.0,10:00,13:30,4,Urgent,Pending,+91-94400-51510,1
+ORD-KNL-031,Ganga Book Depot #2,"Plot 49, Kallur Estate Road, Kallur, Kurnool, AP",15.837782,78.016098,22.0,13:00,16:30,5,Normal,Pending,+91-94401-51527,1
+ORD-KNL-032,Vijaya Opticals #2,"Plot 56, Old Town Bazaar Road, Budhawarpet, Kurnool, AP",15.833948,78.044273,8.5,14:00,17:30,10,Normal,Pending,+91-94402-51544,1
+ORD-KNL-033,Anjaneya Traders #2,"Plot 63, Santosh Nagar 2nd Cross, Santosh Nagar, Kurnool, AP",15.817309,78.039109,8.5,13:00,16:30,10,High,Pending,+91-94403-51561,1
+ORD-KNL-034,Lakshmi Provision Store #2,"Plot 70, Telecom Colony Avenue, Telecom Nagar, Kurnool, AP",15.812726,78.032461,8.5,08:30,11:00,5,Normal,Pending,+91-94404-51578,1
+ORD-KNL-035,Sai Krupa Diagnostics #2,"Plot 77, Gayatri Nagar Main Rd, Gayatri Estate, Kurnool, AP",15.823558,78.050654,18.0,15:00,18:00,4,Normal,Pending,+91-94405-51595,1
+ORD-KNL-036,Pragati Stationery #2,"Plot 84, Birla Gate Road, Birla Compound, Kurnool, AP",15.832037,78.043129,4.5,08:30,11:00,10,Normal,Pending,+91-94406-51612,1
+ORD-KNL-037,A1 Mobile Hub #2,"Plot 91, VR Colony Road, Venkataramana Colony, Kurnool, AP",15.821818,78.035135,22.0,09:30,12:30,4,High,Pending,+91-94407-51629,1
+ORD-KNL-038,Maruthi Auto Spares #2,"Plot 98, Srinagar Park Lane, Srinagar Colony, Kurnool, AP",15.809482,78.038819,30.0,09:30,12:30,5,Normal,Pending,+91-94408-51646,1
+ORD-KNL-039,Surya Home Appliances #2,"Plot 16, Maddur Nagar Bypass, Maddur Nagar, Kurnool, AP",15.804894,78.042139,30.0,11:00,14:30,8,Normal,Pending,+91-94409-51663,1
+ORD-KNL-040,Kaveri Kirana & General #2,"Plot 23, Prakash Nagar St, Prakash Nagar, Kurnool, AP",15.836246,78.033599,6.0,13:00,16:30,8,Urgent,Pending,+91-94400-51680,1
+ORD-KNL-041,Sri Venkateswara Medicals #3,"Plot 30, Abbas Nagar Road, Abbas Nagar, Kurnool, AP",15.81426,78.022337,8.5,12:00,15:30,10,Normal,Pending,+91-94401-51697,1
+ORD-KNL-042,Rayalaseema Mart #3,"Plot 37, Fort Road, Roza Area, Kurnool, AP",15.840075,78.047405,10.0,14:00,17:30,4,Normal,Pending,+91-94402-51714,1
+ORD-KNL-043,Kurnool Fresh Grocers #3,"Plot 44, Tungabhadra Bank Road, Joharapuram, Kurnool, AP",15.841681,78.043451,26.0,14:00,17:30,5,High,Pending,+91-94403-51731,1
+ORD-KNL-044,Tungabhadra Electronics #3,"Plot 51, Gooty Petrol Bunk Rd, Gooty Road, Kurnool, AP",15.813625,78.021862,12.5,08:30,11:00,10,Normal,Pending,+91-94404-51748,1
+ORD-KNL-045,Nandi Agro Supplies #3,"Plot 58, NH-44 North Service Rd, Panchalingala, Kurnool, AP",15.854147,78.023261,12.5,08:30,11:00,6,Normal,Pending,+91-94405-51765,1
+ORD-KNL-046,Balaji Textiles #3,"Plot 65, Mamidalapadu Cross, Mamidalapadu, Kurnool, AP",15.840028,78.056197,18.0,09:30,12:30,8,Normal,Pending,+91-94406-51782,1
+ORD-KNL-047,Srinivasa Hardware #3,"Plot 72, Deva Nagar Lane 4, Deva Nagar, Kurnool, AP",15.823745,78.055262,22.0,09:30,12:30,10,High,Pending,+91-94407-51799,1
+ORD-KNL-048,Deccan Pharma Distributors #3,"Plot 79, Ashok Nagar Main Rd, Ashok Nagar, Kurnool, AP",15.829354,78.033992,6.0,10:00,13:30,5,Normal,Pending,+91-94408-51816,1
+ORD-KNL-049,Royal Bakers & Dairy #3,"Plot 86, Medical College Rd, Sunkesula Road, Kurnool, AP",15.831037,78.021782,22.0,13:00,16:30,6,Normal,Pending,+91-94409-51833,1
+ORD-KNL-050,Kallur Super Bazaar #3,"Plot 93, Shareen Nagar Cross, Adoni Road, Kurnool, AP",15.823301,78.01618,8.5,12:00,15:30,6,Urgent,Pending,+91-94400-51850,1
+ORD-KNL-051,Ganga Book Depot #3,"Plot 11, MG Road, Rajvihar Circle, Kurnool, AP",15.831534,78.034954,30.0,15:00,18:00,5,Normal,Pending,+91-94401-51867,1
+ORD-KNL-052,Vijaya Opticals #3,"Plot 18, Bellary Main Road, Bellary Chowrasta, Kurnool, AP",15.818434,78.029715,26.0,08:30,11:00,5,Normal,Pending,+91-94402-51884,1
+ORD-KNL-053,Anjaneya Traders #3,"Plot 25, C-Camp Quarters Road, C-Camp, Kurnool, AP",15.817031,78.049028,26.0,15:00,18:00,4,High,Pending,+91-94403-51901,1
+ORD-KNL-054,Lakshmi Provision Store #3,"Plot 32, B-Camp Main Road, B-Camp, Kurnool, AP",15.81334,78.04941,18.0,08:30,11:00,4,Normal,Pending,+91-94404-51918,1
+ORD-KNL-055,Sai Krupa Diagnostics #3,"Plot 39, NH-40 Nandyal Road, Nandyal Checkpost, Kurnool, AP",15.807203,78.063677,8.5,10:00,13:30,4,Normal,Pending,+91-94405-51935,1
+ORD-KNL-056,Pragati Stationery #3,"Plot 46, Kallur Estate Road, Kallur, Kurnool, AP",15.83925,78.013525,6.0,10:00,13:30,6,Normal,Pending,+91-94406-51952,1
+ORD-KNL-057,A1 Mobile Hub #3,"Plot 53, Old Town Bazaar Road, Budhawarpet, Kurnool, AP",15.831027,78.042451,4.5,11:00,14:30,6,High,Pending,+91-94407-51969,1
+ORD-KNL-058,Maruthi Auto Spares #3,"Plot 60, Santosh Nagar 2nd Cross, Santosh Nagar, Kurnool, AP",15.81825,78.03573,6.0,11:00,14:30,4,Normal,Pending,+91-94408-51986,1
+ORD-KNL-059,Surya Home Appliances #3,"Plot 67, Telecom Colony Avenue, Telecom Nagar, Kurnool, AP",15.812755,78.029789,26.0,14:00,17:30,6,Normal,Pending,+91-94409-52003,1
+ORD-KNL-060,Kaveri Kirana & General #3,"Plot 74, Gayatri Nagar Main Rd, Gayatri Estate, Kurnool, AP",15.823094,78.046431,30.0,13:00,16:30,8,Urgent,Pending,+91-94400-52020,1
+ORD-KNL-061,Sri Venkateswara Medicals #4,"Plot 81, Birla Gate Road, Birla Compound, Kurnool, AP",15.828102,78.039511,22.0,15:00,18:00,4,Normal,Pending,+91-94401-52037,1
+ORD-KNL-062,Rayalaseema Mart #4,"Plot 88, VR Colony Road, Venkataramana Colony, Kurnool, AP",15.823417,78.036635,12.5,08:30,11:00,6,Normal,Pending,+91-94402-52054,1
+ORD-KNL-063,Kurnool Fresh Grocers #4,"Plot 95, Srinagar Park Lane, Srinagar Colony, Kurnool, AP",15.812898,78.037893,18.0,08:30,11:00,6,High,Pending,+91-94403-52071,1
+ORD-KNL-064,Tungabhadra Electronics #4,"Plot 13, Maddur Nagar Bypass, Maddur Nagar, Kurnool, AP",15.805684,78.042832,6.0,09:30,12:30,8,Normal,Pending,+91-94404-52088,1
+ORD-KNL-065,Nandi Agro Supplies #4,"Plot 20, Prakash Nagar St, Prakash Nagar, Kurnool, AP",15.834124,78.035485,26.0,10:00,13:30,5,Normal,Pending,+91-94405-52105,1
+ORD-KNL-066,Balaji Textiles #4,"Plot 27, Abbas Nagar Road, Abbas Nagar, Kurnool, AP",15.818263,78.022962,6.0,10:00,13:30,10,Normal,Pending,+91-94406-52122,1
+ORD-KNL-067,Srinivasa Hardware #4,"Plot 34, Fort Road, Roza Area, Kurnool, AP",15.833932,78.047313,26.0,12:00,15:30,10,High,Pending,+91-94407-52139,1
+ORD-KNL-068,Deccan Pharma Distributors #4,"Plot 41, Tungabhadra Bank Road, Joharapuram, Kurnool, AP",15.845624,78.044509,4.5,13:00,16:30,10,Normal,Pending,+91-94408-52156,1
+ORD-KNL-069,Royal Bakers & Dairy #4,"Plot 48, Gooty Petrol Bunk Rd, Gooty Road, Kurnool, AP",15.80956,78.023789,18.0,13:00,16:30,8,Normal,Pending,+91-94409-52173,1
+ORD-KNL-070,Kallur Super Bazaar #4,"Plot 55, NH-44 North Service Rd, Panchalingala, Kurnool, AP",15.856036,78.029109,8.5,08:30,11:00,4,Urgent,Pending,+91-94400-52190,1
+ORD-KNL-071,Ganga Book Depot #4,"Plot 62, Mamidalapadu Cross, Mamidalapadu, Kurnool, AP",15.843728,78.060151,26.0,08:30,11:00,6,Normal,Pending,+91-94401-52207,1
+ORD-KNL-072,Vijaya Opticals #4,"Plot 69, Deva Nagar Lane 4, Deva Nagar, Kurnool, AP",15.828378,78.052817,4.5,09:00,12:00,10,Normal,Pending,+91-94402-52224,1
+ORD-KNL-073,Anjaneya Traders #4,"Plot 76, Ashok Nagar Main Rd, Ashok Nagar, Kurnool, AP",15.826939,78.029516,15.0,09:00,12:00,10,High,Pending,+91-94403-52241,1
+ORD-KNL-074,Lakshmi Provision Store #4,"Plot 83, Medical College Rd, Sunkesula Road, Kurnool, AP",15.83168,78.022506,4.5,11:00,14:30,10,Normal,Pending,+91-94404-52258,1
+ORD-KNL-075,Sai Krupa Diagnostics #4,"Plot 90, Shareen Nagar Cross, Adoni Road, Kurnool, AP",15.826431,78.012462,26.0,12:00,15:30,6,Normal,Pending,+91-94405-52275,1
+ORD-KNL-076,Pragati Stationery #4,"Plot 97, MG Road, Rajvihar Circle, Kurnool, AP",15.825528,78.039061,10.0,12:00,15:30,4,Normal,Pending,+91-94406-52292,1
+ORD-KNL-077,A1 Mobile Hub #4,"Plot 15, Bellary Main Road, Bellary Chowrasta, Kurnool, AP",15.824973,78.029405,8.5,14:00,17:30,8,High,Pending,+91-94407-52309,1
+ORD-KNL-078,Maruthi Auto Spares #4,"Plot 22, C-Camp Quarters Road, C-Camp, Kurnool, AP",15.818075,78.047323,10.0,15:00,18:00,6,Normal,Pending,+91-94408-52326,1
+ORD-KNL-079,Surya Home Appliances #4,"Plot 29, B-Camp Main Road, B-Camp, Kurnool, AP",15.810012,78.050288,15.0,15:00,18:00,8,Normal,Pending,+91-94409-52343,1
+ORD-KNL-080,Kaveri Kirana & General #4,"Plot 36, NH-40 Nandyal Road, Nandyal Checkpost, Kurnool, AP",15.806171,78.061282,30.0,08:30,11:00,5,Urgent,Pending,+91-94400-52360,1
+ORD-KNL-081,Sri Venkateswara Medicals #5,"Plot 43, Kallur Estate Road, Kallur, Kurnool, AP",15.836603,78.014649,22.0,08:30,11:00,6,Normal,Pending,+91-94401-52377,1
+ORD-KNL-082,Rayalaseema Mart #5,"Plot 50, Old Town Bazaar Road, Budhawarpet, Kurnool, AP",15.835985,78.047315,18.0,09:00,12:00,5,Normal,Pending,+91-94402-52394,1
+ORD-KNL-083,Kurnool Fresh Grocers #5,"Plot 57, Santosh Nagar 2nd Cross, Santosh Nagar, Kurnool, AP",15.81574,78.038731,12.5,09:30,12:30,4,High,Pending,+91-94403-52411,1
+ORD-KNL-084,Tungabhadra Electronics #5,"Plot 64, Telecom Colony Avenue, Telecom Nagar, Kurnool, AP",15.817991,78.029154,10.0,12:00,15:30,10,Normal,Pending,+91-94404-52428,1
+ORD-KNL-085,Nandi Agro Supplies #5,"Plot 71, Gayatri Nagar Main Rd, Gayatri Estate, Kurnool, AP",15.823031,78.042975,18.0,12:00,15:30,10,Normal,Pending,+91-94405-52445,1
+ORD-KNL-086,Balaji Textiles #5,"Plot 78, Birla Gate Road, Birla Compound, Kurnool, AP",15.83302,78.042039,8.5,14:00,17:30,4,Normal,Pending,+91-94406-52462,1
+ORD-KNL-087,Srinivasa Hardware #5,"Plot 85, VR Colony Road, Venkataramana Colony, Kurnool, AP",15.81885,78.035554,15.0,15:00,18:00,6,High,Pending,+91-94407-52479,1
+ORD-KNL-088,Deccan Pharma Distributors #5,"Plot 92, Srinagar Park Lane, Srinagar Colony, Kurnool, AP",15.808059,78.041094,10.0,14:00,17:30,6,Normal,Pending,+91-94408-52496,1
+ORD-KNL-089,Royal Bakers & Dairy #5,"Plot 10, Maddur Nagar Bypass, Maddur Nagar, Kurnool, AP",15.802644,78.042799,8.5,08:30,11:00,5,Normal,Pending,+91-94409-52513,1
+ORD-KNL-090,Kallur Super Bazaar #5,"Plot 17, Prakash Nagar St, Prakash Nagar, Kurnool, AP",15.839119,78.03319,30.0,09:30,12:30,8,Urgent,Pending,+91-94400-52530,1
+ORD-KNL-091,Ganga Book Depot #5,"Plot 24, Abbas Nagar Road, Abbas Nagar, Kurnool, AP",15.821138,78.019888,26.0,09:00,12:00,10,Normal,Pending,+91-94401-52547,1
+ORD-KNL-092,Vijaya Opticals #5,"Plot 31, Fort Road, Roza Area, Kurnool, AP",15.833224,78.049643,8.5,09:30,12:30,4,Normal,Pending,+91-94402-52564,1
+ORD-KNL-093,Anjaneya Traders #5,"Plot 38, Tungabhadra Bank Road, Joharapuram, Kurnool, AP",15.847443,78.043326,4.5,11:00,14:30,4,High,Pending,+91-94403-52581,1
+ORD-KNL-094,Lakshmi Provision Store #5,"Plot 45, Gooty Petrol Bunk Rd, Gooty Road, Kurnool, AP",15.811397,78.022116,8.5,13:00,16:30,10,Normal,Pending,+91-94404-52598,1
+ORD-KNL-095,Sai Krupa Diagnostics #5,"Plot 52, NH-44 North Service Rd, Panchalingala, Kurnool, AP",15.852886,78.023493,15.0,13:00,16:30,4,Normal,Pending,+91-94405-52615,1
+ORD-KNL-096,Pragati Stationery #5,"Plot 59, Mamidalapadu Cross, Mamidalapadu, Kurnool, AP",15.845342,78.058404,18.0,14:00,17:30,10,Normal,Pending,+91-94406-52632,1
+ORD-KNL-097,A1 Mobile Hub #5,"Plot 66, Deva Nagar Lane 4, Deva Nagar, Kurnool, AP",15.824691,78.051887,22.0,15:00,18:00,4,High,Pending,+91-94407-52649,1
+ORD-KNL-098,Maruthi Auto Spares #5,"Plot 73, Ashok Nagar Main Rd, Ashok Nagar, Kurnool, AP",15.827523,78.029375,15.0,09:00,12:00,8,Normal,Pending,+91-94408-52666,1
+ORD-KNL-099,Surya Home Appliances #5,"Plot 80, Medical College Rd, Sunkesula Road, Kurnool, AP",15.837974,78.023899,6.0,08:30,11:00,8,Normal,Pending,+91-94409-52683,1
+ORD-KNL-100,Kaveri Kirana & General #5,"Plot 87, Shareen Nagar Cross, Adoni Road, Kurnool, AP",15.826113,78.011829,10.0,09:00,12:00,6,Urgent,Pending,+91-94400-52700,1
