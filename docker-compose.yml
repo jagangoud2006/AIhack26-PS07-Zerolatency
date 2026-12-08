@@ -5,7 +5,7 @@ services:
       dockerfile: Dockerfile
     container_name: routeopt-ai
     ports:
-      - "${STREAMLIT_SERVER_PORT:-8501}:8501"
+      - "${ROUTEOPT_PORT:-8501}:8501"
     environment:
       ROUTEOPT_DATABASE_PATH: ${ROUTEOPT_DATABASE_PATH:-/app/storage/db/routeopt.db}
       ROUTEOPT_ROAD_NETWORK_DIR: ${ROUTEOPT_ROAD_NETWORK_DIR:-/app/storage/road_network}
@@ -13,8 +13,8 @@ services:
       ROUTEOPT_DEFAULT_SPEED_KMH: ${ROUTEOPT_DEFAULT_SPEED_KMH:-28.0}
       ROUTEOPT_SOLVER_TIME_LIMIT_SEC: ${ROUTEOPT_SOLVER_TIME_LIMIT_SEC:-15}
       ROUTEOPT_OSM_CACHE_FILENAME: ${ROUTEOPT_OSM_CACHE_FILENAME:-kurnool_drive.graphml}
-      STREAMLIT_SERVER_ADDRESS: ${STREAMLIT_SERVER_ADDRESS:-0.0.0.0}
-      STREAMLIT_SERVER_PORT: ${STREAMLIT_SERVER_PORT:-8501}
+      STREAMLIT_SERVER_ADDRESS: 0.0.0.0
+      STREAMLIT_SERVER_PORT: 8501
       STREAMLIT_SERVER_HEADLESS: "true"
     volumes:
       - routeopt_db:/app/storage/db

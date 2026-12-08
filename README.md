@@ -99,7 +99,7 @@ RouteOpt AI includes production-ready Docker and Docker Compose configuration (`
    ```bash
    docker compose up --build -d
    ```
-3. Open `http://localhost:8501` in your browser (or `http://localhost:${ROUTEOPT_PORT:-8501}` if you changed `ROUTEOPT_PORT`).
+3. Open `http://localhost:8501` in your browser (or `http://localhost:<port>` if you changed `ROUTEOPT_PORT` in `.env`).
 
 ### Build & Run with Docker CLI Directly
 ```bash
