@@ -60,6 +60,10 @@ class DatabaseManager:
                 conn.execute(
                     "ALTER TABLE route_assignments ADD COLUMN driver_id TEXT DEFAULT NULL"
                 )
+            if "status_source" not in ra_cols:
+                conn.execute(
+                    "ALTER TABLE route_assignments ADD COLUMN status_source TEXT NOT NULL DEFAULT 'clock_sync'"
+                )
             # Backfill drivers table for existing vehicles missing driver_id
             existing_vehicles = conn.execute(
                 "SELECT vehicle_id, driver_id, driver_name, driver_contact, warehouse_id, status FROM vehicles ORDER BY vehicle_id"

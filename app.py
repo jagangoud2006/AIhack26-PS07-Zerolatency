@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import base64
 from pathlib import Path
 
 import streamlit as st
@@ -44,24 +45,33 @@ if "active_page" not in st.session_state:
 
 with st.sidebar:
     logo_file = ASSETS_DIR / "logo.png"
-    b_col1, b_col2 = st.columns([0.9, 3.1])
-    with b_col1:
-        if logo_file.exists():
-            st.image(str(logo_file), width=42)
-    with b_col2:
-        st.markdown(
-            """
-            <div class="sb-brand" style="border-bottom:none;padding:0;margin:0;">
+    logo_html = ""
+    if logo_file.exists():
+        logo_b64 = base64.b64encode(logo_file.read_bytes()).decode("ascii")
+        logo_html = (
+            '<div style="width:46px;height:46px;border-radius:10px;background:#FFFFFF;'
+            'padding:3px;flex-shrink:0;display:flex;align-items:center;justify-content:center;'
+            'box-shadow:0 1px 4px rgba(0,0,0,0.28);">'
+            f'<img src="data:image/png;base64,{logo_b64}" alt="RouteOpt AI Logo" '
+            'style="width:100%;height:100%;object-fit:contain;display:block;" />'
+            "</div>"
+        )
+    st.markdown(
+        f"""
+        <div class="sb-brand" style="border-bottom:none;padding:0;margin:0;display:flex;align-items:center;gap:11px;">
+            {logo_html}
+            <div>
                 <div style="font-family:Manrope,sans-serif;font-weight:800;font-size:1.08rem;color:#FFFFFF;line-height:1.15;">
                     RouteOpt AI
                 </div>
-                <div style="font-size:0.72rem;color:#9FB3C0;">
+                <div style="font-size:0.72rem;color:#9FB3C0;margin-top:2px;">
                     Last-Mile Dispatch · Kurnool
                 </div>
             </div>
-            """,
-            unsafe_allow_html=True,
-        )
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
 
     st.markdown("<hr style='border-color:rgba(255,255,255,0.1);margin:0.5rem 0 0.7rem 0;'>", unsafe_allow_html=True)
     st.markdown('<div class="sb-section-label">Operations</div>', unsafe_allow_html=True)

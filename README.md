@@ -2,61 +2,82 @@
 
 **Internal AI Hackathon 2026 | Problem Statement PS-07 | Theme 2 – Retail & Supply Chain**
 
-RouteOpt AI is a CPU-friendly, open-source last-mile delivery management and route optimisation platform built for multi-vehicle logistics operations in **Kurnool, Andhra Pradesh, India**. It solves the **Capacitated Vehicle Routing Problem with Time Windows (CVRPTW)** over a **real OpenStreetMap road network** using **Google OR-Tools**, compares performance against an independent **Nearest-Neighbour baseline**, handles **dynamic urgent order insertion**, and generates **driver manifests (PDF/CSV)** and **operational analytics**.
+RouteOpt AI is a CPU-friendly, open-source last-mile delivery management and route optimisation platform built for multi-vehicle logistics operations in **Kurnool, Andhra Pradesh, India**. It solves the **Capacitated Vehicle Routing Problem with Time Windows (CVRPTW)** over a **real OpenStreetMap road network** using **Google OR-Tools**, compares performance against a constrained **Nearest-Neighbour baseline**, handles **dynamic urgent order insertion**, simulates **chronological route tracking**, and generates **driver manifests (PDF/CSV)** and **operational analytics**.
 
 ---
 
-## Problem Statement (PS-07)
+## 1. Problem Statement (PS-07)
 
-Last-mile delivery fleets face rising fuel costs, missed customer time windows, uneven vehicle loading, and mid-shift urgent orders. Static straight-line distance planning ignores one-way streets, actual road connectivity, and delivery windows.
+Last-mile delivery fleets face rising fuel costs, missed customer delivery windows, uneven vehicle loading, and mid-shift urgent orders. Straight-line (Euclidean/Haversine) approximations ignore one-way streets, actual road topology, and disconnected paths.
 
-RouteOpt AI addresses these challenges by optimising multiple heterogeneous vehicles across:
-- **Vehicle capacity constraints** (kg weight limits across 2-wheeler EVs, 3-wheelers, mini vans, and light trucks)
-- **Customer delivery time windows** (`earliest_time` to `latest_time`) and stop service durations
-- **Real OpenStreetMap road-network distances** (OSMnx + NetworkX Dijkstra shortest paths)
+RouteOpt AI optimises heterogeneous fleets across:
+- **Vehicle capacity constraints** (`120–500 kg` across 2-wheelers, 3-wheelers, mini vans, and light trucks)
+- **Customer delivery time windows** (`earliest_time` to `latest_time` in 12-hour AM/PM UI & minutes-from-midnight backend) and service durations
+- **Real OpenStreetMap road-network distances** (OSMnx + NetworkX Dijkstra shortest paths + origin/destination snap access offsets)
 - **Vehicle shift boundaries & return-to-depot constraints**
-- **Order priority weighting** (`Normal`, `High`, `Urgent`)
-- **Dynamic urgent order re-optimisation** preserving already-completed deliveries
+- **Order priority weighting** (`Normal`, `High`, `Urgent`) and **multi-warehouse depots**
+- **Dynamic urgent order re-optimisation** locking already-delivered and committed in-transit stops
 
 ---
 
-## System Architecture
+## 2. Key Features
+
+1. **Overview Control Tower**: 8 KPI cards, `Run 1..Run N` Baseline vs OR-Tools chart with rich hover diagnostics, status distribution, vehicle capacity utilisation, and fleet summary.
+2. **Order Management**: Add/edit/delete orders with field-level validation (preserving valid inputs on errors), 12-hour AM/PM selectors, CSV import/export, and interactive customer map.
+3. **Fleet, Driver & Warehouse Management**: Manage vehicles, active drivers with route conflict prevention, and multiple warehouses/depots (`WH-KNL-01`, custom hubs).
+4. **OpenStreetMap Road-Network Integration**: Cached Kurnool drive graph (`8,873` nodes, `24,955` edges), coordinate snapping (`5,000 m` threshold), NetworkX road polylines, unreachable node detection, and labeled Haversine offline fallback.
+5. **OR-Tools CVRPTW + Fair Baseline Comparison**: Apples-to-apples comparison over identical road matrices, with accurate solver status (`OPTIMAL` / `FEASIBLE` / `INFEASIBLE`) and feasibility verification.
+6. **Urgent Order Re-Optimisation**: Inserts urgent deliveries mid-shift while locking completed & committed stops, recalculating ETAs atomically in SQLite with rollback on infeasibility.
+7. **Live Route Tracking (Simulated)**: Clearly labeled simulated dispatch clock (`8:00 AM`–`7:00 PM`), sequential arrival/waiting/service completion progression, driver metrics, post-7 PM scheduling reasons, idempotent `delivery_events`, and monotonic DB sync.
+8. **Driver Manifests & Analytics**: One-click ReportLab PDF and Pandas CSV driver manifests plus exportable analytics PDFs and run history CSVs.
+
+---
+
+## 3. System Architecture & Technology Stack
 
 ![RouteOpt AI Architecture](docs/architecture.png)
 
-### Technology Stack
+> *UI visual asset note:* Interactive UI views run in Streamlit at `http://localhost:8501` (with sidebar Z-delivery logo `assets/logo.png`). See [docs/demo_script.md](docs/demo_script.md) for walkthrough scenes; live browser screenshot captures are pending local Chrome DevTools connection.
+
 | Layer | Technologies |
 |---|---|
-| **Frontend & Maps** | Streamlit, Folium, Streamlit-Folium, Plotly, Custom SaaS CSS |
-| **Optimisation Engine** | Google OR-Tools (`RoutingModel`, `PATH_CHEAPEST_ARC`, `GUIDED_LOCAL_SEARCH`), Nearest-Neighbour Baseline |
-| **Road Network** | OpenStreetMap, OSMnx 2.2, NetworkX 3.7, GeoPandas, Shapely |
-| **Persistence** | SQLite (`database/routeopt.db`) with parameterized queries |
-| **Reports & Testing** | ReportLab (PDF), Pandas (CSV), Pytest |
+| **Frontend & Maps** | Streamlit `1.68`, Folium `1.0`, Streamlit-Folium `0.28`, Plotly `7.2`, Custom CSS |
+| **Optimisation Engine** | Google OR-Tools `9.15.6755` (`RoutingModel`, `PATH_CHEAPEST_ARC`, `GUIDED_LOCAL_SEARCH`), Constrained Nearest-Neighbour Baseline |
+| **Road Network** | OpenStreetMap (`ODbL`), OSMnx `2.2.0`, NetworkX `3.7`, GeoPandas `1.2.1`, Shapely `2.2.0` |
+| **Persistence & Export** | SQLite WAL (`database/routeopt.db`), ReportLab `5.1.3` (PDF), Pandas `3.1.2` (CSV), Pytest `9.2.0` |
+
+### Algorithms Overview
+1. **Road Distance Matrix ([src/distance_matrix.py](src/distance_matrix.py))**: Snaps coordinates via `osmnx.nearest_nodes`, computes `nx.single_source_dijkstra_path_length` per unique road node, and adds straight-line node-snap access offsets (`origin_snap_m + road_m + dest_snap_m`) while avoiding shared-node double-counting.
+2. **Nearest-Neighbour Baseline ([src/baseline.py](src/baseline.py))**: Greedy nearest-feasible stop builder enforcing identical capacities, time windows, shifts, and reachability.
+3. **OR-Tools CVRPTW ([src/optimizer.py](src/optimizer.py))**: Uses `0.1 kg` capacity scaling, `0.1 min` time scaling, CP domain pruning for unreachable arcs, priority-weighted disjunction penalties (`Urgent: 5x`, `High: 2x`, `Normal: 1x`), `GUIDED_LOCAL_SEARCH`, and independent post-solve `verify_solution_feasibility()`.
 
 ---
 
-## Key Features
+## 4. Verified Performance & Baseline Comparison
 
-1. **Overview Control Tower**: 8 KPI cards, baseline vs optimised distance trends, status distribution, vehicle utilisation, and run summaries.
-2. **Order Management**: Add/edit/delete orders, search & filter, CSV import with row-level validation error reporting, CSV export, and customer map view.
-3. **Fleet Management**: Manage heterogeneous vehicles, driver contacts, shift windows, capacity utilisation progress bars, and enable/disable controls.
-4. **OpenStreetMap Road-Network Integration**: Cached Kurnool drive graph (`8,873` nodes, `24,955` edges), coordinate snapping, NetworkX shortest-path road polylines, unreachable node detection, and labeled Haversine offline fallback.
-5. **OR-Tools CVRPTW + Baseline Comparison**: Side-by-side comparison against a constrained Nearest-Neighbour baseline over identical road matrices, with accurate solver status reporting (`OPTIMAL` vs `FEASIBLE` vs `INFEASIBLE`).
-6. **Urgent Order Re-Optimisation**: Inserts urgent deliveries mid-route while locking already-delivered stops, recalculating affected vehicles, and displaying before/after distance & sequence diffs.
-7. **Live Route Tracking (Simulated)**: Clearly labeled simulated telemetry view with clock scrubbing, stop-level status updates, and road map visualisation.
-8. **Driver Manifests & Analytics**: One-click ReportLab PDF and Pandas CSV driver manifests per vehicle plus exportable analytics reports.
+Measured on Windows CPU (`AMD64`, 16 cores) over the cached Kurnool OpenStreetMap road network (`8,873` nodes, `24,955` edges, `28 km/h`, `10 s` OR-Tools time limit, `v2` snap-offset road methodology; full JSON saved in [docs/benchmark_results.json](docs/benchmark_results.json)):
+
+| Stops | Matrix Build (Uncached) | Baseline Distance (Assigned) | OR-Tools Distance (Assigned) | Improvement (%) | Solver Time | Total Time (Uncached) | On-Time % |
+|---:|---:|---:|---:|---:|---:|---:|---:|
+| 10 | 0.71 s | 30.75 km (10/10) | 26.63 km (10/10) | 13.41% | 10.05 s | 10.76 s | 100.0% |
+| 20 | 1.25 s | 47.67 km (20/20) | 38.47 km (20/20) | 19.29% | 10.00 s | 11.25 s | 100.0% |
+| 50 | 2.90 s | 121.50 km (50/50) | 90.65 km (50/50) | 25.39% | 10.00 s | 12.93 s | 100.0% |
+| **100** | **5.60 s** | **235.43 km (98/100)** | **137.45 km (100/100)** | **41.62%** | **10.01 s** | **15.70 s** | **100.0%** |
+| **98 (Same Set)** | — | **235.43 km (98/98)** | **133.01 km (98/98)** | **43.50%** | **10.01 s** | *Fair Identical Set* | **100.0%** |
+
+Full benchmark methodology, historical run reconciliation (`44.05%` in legacy pre-`v2` DB run `RUN-20261208-111116-2BCA` vs `41.62%`/`43.50%`), urgent-order benchmarks, and export metrics are documented in [docs/test_report.md](docs/test_report.md).
 
 ---
 
-## Installation & Execution
+## 5. Installation & Execution
 
-### Prerequisites
-- Python 3.11–3.13 (tested on **Python 3.13.5** on Windows CPU)
+### Local Python Setup
+- **Prerequisites:** Python 3.11–3.13 (tested on **Python 3.13.5** on Windows CPU and **Python 3.11** in Linux CI/Docker).
 
-### Setup
 ```bash
-git clone <your-repo-url>
-cd zerolatency
+git clone https://github.com/jagangoud2006/AIhack26-PS07-Zerolatency.git
+cd AIhack26-PS07-Zerolatency
+
 python -m venv .venv
 # Windows PowerShell:
 .\.venv\Scripts\Activate.ps1
@@ -64,22 +85,19 @@ python -m venv .venv
 # source .venv/bin/activate
 
 pip install -r requirements.txt
-```
-
-### Run the Application
-```bash
 streamlit run app.py
 ```
 Open `http://localhost:8501` in your browser.
 
-### Run Automated Tests
+### Automated Tests & Benchmark Runner
 ```bash
 pytest -v
+python scripts/run_benchmarks.py
 ```
 
 ---
 
-## Docker Deployment
+## 6. Docker Deployment
 
 RouteOpt AI includes production-ready Docker and Docker Compose configuration (`Dockerfile`, `.dockerignore`, `docker-compose.yml`, `.env.example`, and `.streamlit/config.toml`).
 
@@ -93,15 +111,11 @@ RouteOpt AI includes production-ready Docker and Docker Compose configuration (`
    ```
 2. Build and start the container:
    ```bash
-   docker compose up --build
-   ```
-   Or run detached in the background:
-   ```bash
    docker compose up --build -d
    ```
-3. Open `http://localhost:8501` in your browser (or `http://localhost:<port>` if you changed `ROUTEOPT_PORT` in `.env`).
+3. Open `http://localhost:8501` (or `http://localhost:<ROUTEOPT_PORT>` if customized).
 
-### Build & Run with Docker CLI Directly
+### Direct Docker CLI
 ```bash
 docker build -t routeopt-ai:latest .
 docker run -d --name routeopt-ai -p 8501:8501 \
@@ -111,62 +125,44 @@ docker run -d --name routeopt-ai -p 8501:8501 \
   routeopt-ai:latest
 ```
 
-### Persistent Storage & Volumes
-The container runs as a non-root user (`appuser`) and persists runtime state in named Docker volumes without shadowing packaged code (`database/`) or seed datasets (`data/orders.csv`):
-
-| Host / Compose Volume | Container Path | Purpose |
+### Persistent Volumes & Operations
+| Volume | Container Path | Purpose |
 |---|---|---|
 | `routeopt_db` | `/app/storage/db` | SQLite database (`routeopt.db`, WAL files) |
-| `routeopt_road_cache` | `/app/storage/road_network` | Cached Kurnool GraphML road network (`kurnool_drive.graphml`) and OSMnx HTTP cache |
-| `routeopt_outputs` | `/app/outputs` | Generated PDF/CSV driver manifests and analytics reports |
+| `routeopt_road_cache` | `/app/storage/road_network` | Cached GraphML road network (`kurnool_drive.graphml`) and OSMnx HTTP cache |
+| `routeopt_outputs` | `/app/outputs` | Generated PDF/CSV manifests and reports |
 
-On first startup, if `kurnool_drive.graphml` is missing in `/app/storage/road_network`, RouteOpt AI automatically copies the packaged seed graph into the mounted volume so routing works immediately even offline.
-
-### Operations & Troubleshooting
-- **View logs**: `docker compose logs -f`
-- **Check container health**: `docker compose ps` (uses Streamlit's `/_stcore/health` endpoint on port `8501`)
-- **Stop while preserving data**: `docker compose down`
-- **Reset volumes completely** (deletes DB/cache/outputs): `docker compose down -v`
-- **Port 8501 already in use**: Set `ROUTEOPT_PORT=8502` in `.env` and restart with `docker compose up -d`.
-- **Host bind-mount permissions (Linux)**: Named volumes handle `appuser` (`UID 10001`) ownership automatically; if using host bind mounts, ensure the host directories are writable by UID `10001`.
+- **Logs / Health:** `docker compose logs -f` · `docker compose ps` (checks `/_stcore/health`)
+- **Stop preserving data:** `docker compose down` (avoid `-v` unless resetting volumes)
 
 ---
 
-## Verified Performance & Baseline Comparison
+## 7. Data Sources, Attribution & Licences
 
-Measured on Windows CPU over the cached Kurnool OpenStreetMap road network (`28 km/h` assumed speed, `10s` OR-Tools time limit):
-
-| Stops | Matrix Build (Uncached) | Baseline Distance | OR-Tools Optimised | Distance Saved | Solver Time | On-Time % |
-|---:|---:|---:|---:|---:|---:|---:|
-| 10 | 2.49 s | 30.75 km | 26.62 km | 13.41% | 10.03 s | 100.0% |
-| 20 | 1.40 s | 47.67 km | 38.47 km | 19.29% | 10.00 s | 100.0% |
-| 50 | 2.89 s | 121.50 km | 90.65 km | 25.39% | 10.00 s | 100.0% |
-| **100** | **5.05 s** | **235.43 km** | **137.45 km** | **41.62%** | **10.02 s** | **100.0%** |
-
-Full benchmark and pytest details are documented in [docs/test_report.md](docs/test_report.md).
+- **Code Licence:** MIT License ([LICENSE](LICENSE))
+- **Road Network Data:** © OpenStreetMap contributors (`https://www.openstreetmap.org/copyright`), licensed under the **Open Database Licence (ODbL)**, retrieved via `OSMnx`.
+- **Synthetic Operational Data:** Orders (`data/orders.csv`), warehouses, fleet vehicles, and drivers are synthetic demonstration records centered on Kurnool localities.
+- Full disclosures and package licence notices: [docs/data_sources.md](docs/data_sources.md) · [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)
 
 ---
 
-## Dataset Source & Licence
+## 8. Hackathon Deliverables & Walkthrough
 
-- **Road Network Data**: © OpenStreetMap contributors, licensed under the **Open Database Licence (ODbL)**, retrieved via `OSMnx`.
-- **Delivery Orders & Fleet Records**: Synthetic demonstration dataset (`data/orders.csv`) built around realistic Kurnool localities (Rajvihar, Bellary Chowrasta, C-Camp, Kallur, Budhawarpet, Nandyal Checkpost, Joharapuram, etc.). All simulated telemetry and demo data are explicitly labeled in the UI.
-
----
-
-## Hackathon Demo Walkthrough
-
-1. Start on **Overview** to inspect the seeded 100-stop Kurnool dispatch metrics and KPIs.
-2. Open **Order Management** to filter orders, inspect the customer map, or import a sample CSV.
-3. Open **Route Optimisation**, select `Benchmark Subset: 100 Stops` (or `All Active Orders`), and click **Optimise Routes** to view color-coded road-following Folium routes and the **44.05%** distance savings vs Nearest-Neighbour.
-4. Open **Live Route Tracking** to scrub the simulated dispatch clock and inspect progress.
-5. Open **Urgent Orders**, simulate completed stops, insert an urgent hospital/clinic order, and review the before-and-after route diff.
-6. Open **Analytics & Reports** to export per-vehicle **Driver Manifest PDFs/CSVs** and the summary **Analytics PDF**.
+- **5-Slide Presentation (PDF):** [docs/RouteOpt_AI_Hackathon_Presentation.pdf](docs/RouteOpt_AI_Hackathon_Presentation.pdf) (editable generator: [scripts/generate_presentation.py](scripts/generate_presentation.py))
+- **2.5–3 Minute Demo Script:** [docs/demo_script.md](docs/demo_script.md)
+- **Test & Benchmark Report:** [docs/test_report.md](docs/test_report.md) · [docs/benchmark_results.json](docs/benchmark_results.json)
 
 ---
 
-## Team Details
+## 9. Team Information
 
-- **Track**: Internal AI Hackathon 2026 — PS-07 (Theme 2: Retail & Supply Chain)
-- **Team / Repository**: `zerolatency` / RouteOpt AI
+- **Hackathon Track:** Internal AI Hackathon 2026 — PS-07 (Theme 2: Retail & Supply Chain)
+- **Team / Repository:** `zerolatency` — `https://github.com/jagangoud2006/AIhack26-PS07-Zerolatency`
+- **Team Members:** `[Team Member 1 – Role / Email]`, `[Team Member 2 – Role / Email]`, `[Team Member 3 – Role / Email]` *(replace placeholders before final submission)*
 
+---
+
+## 10. Limitations & Future Enhancements
+
+- **Current Limitations:** Synthetic order/fleet records; simulated route tracking without hardware GPS; no user login/RBAC; Kurnool single-city default configuration; uncached 500–1,000 stop Dijkstra matrices take `~77–127 s`.
+- **Planned Production Enhancements:** Role-based authentication & audit logs; REST/MQTT live mobile GPS telemetry; multi-city graph & delivery zone registry; asynchronous task workers (`Celery`/`RQ`) + PostgreSQL/PostGIS; live traffic speed feeds.

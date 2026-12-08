@@ -17,8 +17,10 @@ __pycache__/
 .env
 .env.*
 !.env.example
+.streamlit/secrets.toml
 *.key
 *.pem
+*.log
 
 # Local runtime state & generated artifacts (persisted via Docker volumes instead)
 cache/

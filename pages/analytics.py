@@ -15,6 +15,7 @@ from src.analytics import (
     build_status_distribution_chart,
     build_time_window_activity_chart,
     build_vehicle_utilisation_chart,
+    evaluate_run_comparison_metrics,
 )
 from src.fleet_manager import FleetManager
 from src.order_manager import OrderManager
@@ -38,7 +39,7 @@ def render(db: DatabaseManager) -> None:
     order_mgr = OrderManager(db)
     fleet_mgr = FleetManager(db)
 
-    runs = route_mgr.list_runs(limit=20)
+    runs = route_mgr.list_runs(limit=50)
     orders = order_mgr.list_orders()
     vehicles = fleet_mgr.list_vehicles()
 
@@ -80,16 +81,17 @@ def render(db: DatabaseManager) -> None:
         )
 
     # Summary KPIs
-    comp_valid = bool(run_bundle.get("comparison_valid", True))
+    comp_info = evaluate_run_comparison_metrics(selected_run)
+    comp_valid = comp_info["comparable"]
     k1, k2, k3, k4 = st.columns(4)
     with k1:
-        if comp_valid and run_bundle.get("distance_saved_pct") is not None:
-            s_val = f"{selected_run['distance_saved_pct']:.1f}%"
-            s_sub = f"{selected_run['distance_saved_km']:.2f} km saved vs baseline"
+        if comp_valid and comp_info["distance_saved_pct"] is not None and comp_info["distance_saved_km"] is not None:
+            s_val = f"{comp_info['distance_saved_pct']:.1f}%"
+            s_sub = f"{comp_info['distance_saved_km']:.2f} km saved vs baseline"
             s_var = "success"
         else:
             s_val = "N/A"
-            s_sub = "Baseline vs OR-Tools order sets differ"
+            s_sub = comp_info["incomparable_reason"] or "Baseline vs OR-Tools order sets differ"
             s_var = "warning"
         render_kpi_card(
             "Distance Saved",

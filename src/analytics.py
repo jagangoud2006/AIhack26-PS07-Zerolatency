@@ -20,6 +20,114 @@ CHART_LAYOUT_DEFAULTS = dict(
 )
 
 
+def evaluate_run_comparison_metrics(run_row: dict[str, Any]) -> dict[str, Any]:
+    """
+    Validate and compute Baseline vs OR-Tools distance savings for a run record.
+    Safely detects incomplete or incomparable runs so misleading savings are never displayed.
+    """
+    raw_json = run_row.get("result_json")
+    if isinstance(raw_json, dict):
+        run_data = raw_json
+    elif isinstance(raw_json, str) and raw_json.strip():
+        try:
+            run_data = json.loads(raw_json)
+        except (ValueError, TypeError):
+            run_data = {}
+    else:
+        run_data = {}
+
+    run_id = str(run_row.get("run_id", ""))
+    base_raw = run_row.get("baseline_distance_km")
+    opt_raw = run_row.get("optimised_distance_km")
+    baseline_km = float(base_raw) if base_raw is not None else None
+    optimised_km = float(opt_raw) if opt_raw is not None else None
+
+    has_assigned_field = "assigned_orders" in run_row and run_row["assigned_orders"] is not None
+    assigned_orders = int(run_row["assigned_orders"]) if has_assigned_field else None
+    total_orders = int(run_row["total_orders"]) if run_row.get("total_orders") is not None else assigned_orders
+    exec_raw = run_row.get("solver_exec_sec")
+    exec_sec = float(exec_raw) if exec_raw is not None else None
+
+    baseline_complete = baseline_km is not None and baseline_km > 0.0
+    optimised_complete = optimised_km is not None and optimised_km > 0.0 and (assigned_orders is None or assigned_orders > 0)
+
+    comparable = True
+    reason = ""
+    if not baseline_complete and not optimised_complete:
+        comparable = False
+        reason = "Baseline and OR-Tools distances unavailable"
+    elif not baseline_complete:
+        comparable = False
+        reason = "Baseline distance missing"
+    elif not optimised_complete:
+        comparable = False
+        reason = "OR-Tools solution incomplete (0 assigned orders)"
+    elif "comparison_valid" in run_data:
+        comparable = bool(run_data["comparison_valid"])
+        if not comparable:
+            reason = (run_data.get("comparison") or {}).get("comparison_note") or "Order sets differ between Baseline and OR-Tools"
+    elif isinstance(run_data.get("comparison"), dict) and "comparable" in run_data["comparison"]:
+        comparable = bool(run_data["comparison"]["comparable"])
+        if not comparable:
+            reason = str(run_data["comparison"].get("comparison_note") or "Order sets differ between Baseline and OR-Tools")
+    else:
+        base_routes = (run_data.get("baseline") or {}).get("routes")
+        if isinstance(base_routes, list) and len(base_routes) > 0 and assigned_orders is not None:
+            base_stops = sum(int(rt.get("stop_count", len(rt.get("stops", [])))) for rt in base_routes)
+            if base_stops != assigned_orders:
+                comparable = False
+                reason = f"Order sets differ (Baseline: {base_stops} vs OR-Tools: {assigned_orders})"
+        elif "urgent" in str(run_row.get("notes", "")).lower():
+            comparable = False
+            reason = "Urgent re-optimisation (includes dynamic urgent stop)"
+
+    if comparable and baseline_km is not None and optimised_km is not None:
+        saved_km: float | None = round(baseline_km - optimised_km, 3)
+        saved_pct: float | None = (saved_km / baseline_km) * 100.0 if baseline_km > 0 else None
+    else:
+        saved_km = None
+        saved_pct = None
+
+    return {
+        "run_id": run_id,
+        "run_data": run_data,
+        "baseline_distance_km": baseline_km if baseline_complete else None,
+        "optimised_distance_km": optimised_km if optimised_complete else None,
+        "comparable": comparable,
+        "incomparable_reason": reason,
+        "distance_saved_km": saved_km,
+        "distance_saved_pct": round(saved_pct, 2) if saved_pct is not None else None,
+        "baseline_display": f"{baseline_km:.1f} km" if baseline_complete and baseline_km is not None else "N/A (missing)",
+        "optimised_display": f"{optimised_km:.1f} km" if optimised_complete and optimised_km is not None else "N/A (incomplete)",
+        "saved_display": f"{saved_km:.1f} km" if saved_km is not None else f"N/A ({reason or 'incomplete'})",
+        "pct_display": f"{saved_pct:.1f}%" if saved_pct is not None else "N/A",
+        "assigned_orders": assigned_orders,
+        "total_orders": total_orders,
+        "stops_display": (
+            f"{assigned_orders} / {total_orders}"
+            if assigned_orders is not None and total_orders is not None
+            else (f"{assigned_orders}" if assigned_orders is not None else "N/A")
+        ),
+        "exec_time_display": f"{exec_sec:.2f} s" if exec_sec is not None else "N/A",
+    }
+
+
+def _order_runs_for_chart(runs: list[dict[str, Any]], chronological: bool | None = None) -> list[dict[str, Any]]:
+    """Order runs chronologically (Run 1 = earliest) while respecting pre-sorted ascending inputs."""
+    if not runs:
+        return []
+    if chronological is True:
+        return list(runs)
+    if chronological is False:
+        return list(reversed(runs))
+    if len(runs) >= 2:
+        t_first = str(runs[0].get("created_at") or "")
+        t_last = str(runs[-1].get("created_at") or "")
+        if t_first and t_last and t_first < t_last:
+            return list(runs)
+    return list(reversed(runs))
+
+
 def compute_dashboard_kpis(db: DatabaseManager, run_id: str | None = None) -> dict[str, Any]:
     """Aggregate operational KPIs from orders, fleet, and latest/selected optimisation run."""
     orders = db.fetch_all("SELECT * FROM orders")
@@ -40,15 +148,12 @@ def compute_dashboard_kpis(db: DatabaseManager, run_id: str | None = None) -> di
     failed_count = sum(1 for o in orders if o["status"] == "Failed")
 
     if run_row:
-        run_data = json.loads(run_row["result_json"])
-        baseline_dist = float(run_row["baseline_distance_km"])
-        optimised_dist = float(run_row["optimised_distance_km"])
-        comparison_valid = bool(run_data.get("comparison_valid", True))
-        saved_pct = (
-            float(run_data["distance_saved_pct"])
-            if comparison_valid and run_data.get("distance_saved_pct") is not None
-            else None
-        )
+        comp = evaluate_run_comparison_metrics(run_row)
+        run_data = comp["run_data"]
+        baseline_dist = float(run_row["baseline_distance_km"] or 0.0)
+        optimised_dist = float(run_row["optimised_distance_km"] or 0.0)
+        comparison_valid = comp["comparable"]
+        saved_pct = comp["distance_saved_pct"]
         on_time_pct = float(run_row["optimised_on_time_pct"])
         on_time_all_pct = float(run_data.get("optimised_on_time_all_pct", on_time_pct))
         exec_time_sec = float(run_row["solver_exec_sec"])
@@ -88,18 +193,47 @@ def compute_dashboard_kpis(db: DatabaseManager, run_id: str | None = None) -> di
     }
 
 
-def build_distance_comparison_chart(runs: list[dict[str, Any]]) -> go.Figure:
-    """Bar chart comparing Nearest-Neighbour Baseline vs OR-Tools Optimised distance across runs."""
+def build_distance_comparison_chart(
+    runs: list[dict[str, Any]],
+    chronological: bool | None = None,
+) -> go.Figure:
+    """Grouped bar chart comparing Nearest-Neighbour Baseline vs OR-Tools Optimised distance across runs."""
     fig = go.Figure()
     if not runs:
         fig.add_annotation(text="No optimisation runs recorded yet", showarrow=False)
-        fig.update_layout(**CHART_LAYOUT_DEFAULTS, title="Baseline vs Optimised Distance (km)", height=310)
+        fig.update_layout(**CHART_LAYOUT_DEFAULTS, title="Distance Comparison: Baseline vs OR-Tools (km)", height=320)
         return fig
 
-    ordered = list(reversed(runs[:8]))
-    labels = [r["run_id"].replace("RUN-", "") for r in ordered]
-    baseline_vals = [float(r["baseline_distance_km"]) for r in ordered]
-    opt_vals = [float(r["optimised_distance_km"]) for r in ordered]
+    ordered = _order_runs_for_chart(runs, chronological=chronological)
+    labels = [f"Run {idx}" for idx in range(1, len(ordered) + 1)]
+    metrics = [evaluate_run_comparison_metrics(r) for r in ordered]
+
+    baseline_vals = [m["baseline_distance_km"] for m in metrics]
+    opt_vals = [m["optimised_distance_km"] for m in metrics]
+    customdata = [
+        [
+            lbl,
+            m["run_id"],
+            m["baseline_display"],
+            m["optimised_display"],
+            m["saved_display"],
+            m["pct_display"],
+            m["stops_display"],
+            m["exec_time_display"],
+        ]
+        for lbl, m in zip(labels, metrics)
+    ]
+    hovertemplate = (
+        "<b>Run:</b> %{customdata[0]}<br>"
+        "<b>Run ID:</b> %{customdata[1]}<br>"
+        "<b>Baseline:</b> %{customdata[2]}<br>"
+        "<b>Optimised:</b> %{customdata[3]}<br>"
+        "<b>Distance Saved:</b> %{customdata[4]}<br>"
+        "<b>Improvement:</b> %{customdata[5]}<br>"
+        "<b>Delivery Stops:</b> %{customdata[6]}<br>"
+        "<b>Execution Time:</b> %{customdata[7]}"
+        "<extra></extra>"
+    )
 
     fig.add_trace(
         go.Bar(
@@ -107,8 +241,10 @@ def build_distance_comparison_chart(runs: list[dict[str, Any]]) -> go.Figure:
             x=labels,
             y=baseline_vals,
             marker_color=PALETTE["accent_secondary"],
-            text=[f"{v:.1f}" for v in baseline_vals],
+            text=[f"{v:.1f}" if v is not None else "N/A" for v in baseline_vals],
             textposition="outside",
+            customdata=customdata,
+            hovertemplate=hovertemplate,
         )
     )
     fig.add_trace(
@@ -117,17 +253,24 @@ def build_distance_comparison_chart(runs: list[dict[str, Any]]) -> go.Figure:
             x=labels,
             y=opt_vals,
             marker_color=PALETTE["brand_primary"],
-            text=[f"{v:.1f}" for v in opt_vals],
+            text=[f"{v:.1f}" if v is not None else "N/A" for v in opt_vals],
             textposition="outside",
+            customdata=customdata,
+            hovertemplate=hovertemplate,
         )
     )
     fig.update_layout(
         **CHART_LAYOUT_DEFAULTS,
         title="Distance Comparison: Baseline vs OR-Tools (km)",
         barmode="group",
-        height=320,
+        height=330,
+        hovermode="closest",
         yaxis=dict(title="Distance (km)", gridcolor=PALETTE["border"]),
-        xaxis=dict(title="Optimisation Run"),
+        xaxis=dict(
+            title="Optimisation Run",
+            tickangle=0 if len(ordered) <= 8 else -25,
+            automargin=True,
+        ),
         legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1),
     )
     return fig
@@ -298,7 +441,10 @@ def build_route_efficiency_chart(routes: list[dict[str, Any]]) -> go.Figure:
     return fig
 
 
-def build_on_time_comparison_chart(runs: list[dict[str, Any]]) -> go.Figure:
+def build_on_time_comparison_chart(
+    runs: list[dict[str, Any]],
+    chronological: bool | None = None,
+) -> go.Figure:
     """Line/bar comparison of on-time delivery rate and execution time across runs."""
     fig = go.Figure()
     if not runs:
@@ -306,8 +452,9 @@ def build_on_time_comparison_chart(runs: list[dict[str, Any]]) -> go.Figure:
         fig.update_layout(**CHART_LAYOUT_DEFAULTS, title="On-Time Delivery Performance (%)", height=320)
         return fig
 
-    ordered = list(reversed(runs[:8]))
-    labels = [r["run_id"].replace("RUN-", "") for r in ordered]
+    ordered = _order_runs_for_chart(runs, chronological=chronological)
+    labels = [f"Run {idx}" for idx in range(1, len(ordered) + 1)]
+    customdata = [[lbl, r["run_id"]] for lbl, r in zip(labels, ordered)]
 
     fig.add_trace(
         go.Scatter(
@@ -317,6 +464,8 @@ def build_on_time_comparison_chart(runs: list[dict[str, Any]]) -> go.Figure:
             mode="lines+markers",
             line=dict(color=PALETTE["success"], width=3),
             marker=dict(size=8),
+            customdata=customdata,
+            hovertemplate="<b>%{customdata[0]}</b> (%{customdata[1]})<br>OR-Tools On-Time: %{y:.1f}%<extra></extra>",
         )
     )
     fig.add_trace(
@@ -327,6 +476,8 @@ def build_on_time_comparison_chart(runs: list[dict[str, Any]]) -> go.Figure:
             mode="lines+markers",
             line=dict(color=PALETTE["accent_secondary"], width=2, dash="dash"),
             marker=dict(size=7),
+            customdata=customdata,
+            hovertemplate="<b>%{customdata[0]}</b> (%{customdata[1]})<br>Baseline On-Time: %{y:.1f}%<extra></extra>",
         )
     )
     fig.update_layout(
@@ -334,6 +485,7 @@ def build_on_time_comparison_chart(runs: list[dict[str, Any]]) -> go.Figure:
         title="On-Time Delivery Rate (%): Optimised vs Baseline",
         height=320,
         yaxis=dict(title="On-Time %", range=[0, 105], gridcolor=PALETTE["border"]),
+        xaxis=dict(title="Optimisation Run", tickangle=0 if len(ordered) <= 8 else -25, automargin=True),
         legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1),
     )
     return fig

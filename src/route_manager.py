@@ -13,6 +13,7 @@ from database.db import DatabaseManager
 from src.baseline import solve_nearest_neighbour_baseline
 from src.config import DEFAULT_DEPOT, PALETTE, VEHICLE_COLORS
 from src.distance_matrix import build_distance_and_time_matrix
+from src.eta_calculator import evaluate_run_tracking_state
 from src.fleet_manager import FleetManager
 from src.optimizer import solve_cvrptw_ortools
 from src.order_manager import OrderManager
@@ -123,7 +124,9 @@ def validate_and_compare_solutions(
         "distance_saved_km": saved_km,
         "distance_saved_pct": saved_pct,
         "baseline_assigned_count": len(base_set),
+        "baseline_unassigned_count": len(base_unassigned),
         "optimised_assigned_count": len(opt_set),
+        "optimised_unassigned_count": len(opt_unassigned),
         "common_served_orders": common_served,
         "common_served_count": len(common_served),
         "only_baseline_orders": only_baseline,
@@ -411,22 +414,46 @@ class RouteManager:
             (run_id,),
         )
 
-    def update_assignment_status(self, run_id: str, order_id: str, new_status: str) -> None:
-        """Update delivery status for a stop in both route_assignments and orders atomically."""
-        completed_at = datetime.now().strftime("%Y-%m-%d %H:%M:%S") if new_status == "Delivered" else None
+    def update_assignment_status(
+        self,
+        run_id: str,
+        order_id: str,
+        new_status: str,
+        status_source: str = "manual",
+    ) -> None:
+        """Update delivery status for a stop in route_assignments, orders, delivery_events, and result_json atomically."""
+        now_ts = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
         with self.db.connection() as conn:
+            existing = conn.execute(
+                "SELECT vehicle_id, driver_id, delivery_status, completed_at FROM route_assignments WHERE run_id = ? AND order_id = ?",
+                (run_id, order_id),
+            ).fetchone()
+            completed_at = (
+                (existing["completed_at"] or now_ts)
+                if (new_status == "Delivered" and existing and existing["delivery_status"] == "Delivered")
+                else (now_ts if new_status == "Delivered" else None)
+            )
             conn.execute(
                 """
                 UPDATE route_assignments
-                SET delivery_status = ?, completed_at = ?
+                SET delivery_status = ?, status_source = ?, completed_at = ?
                 WHERE run_id = ? AND order_id = ?
                 """,
-                (new_status, completed_at, run_id, order_id),
+                (new_status, status_source, completed_at, run_id, order_id),
             )
             conn.execute(
                 "UPDATE orders SET status = ?, updated_at = CURRENT_TIMESTAMP WHERE order_id = ?",
                 (new_status, order_id),
             )
+            if existing:
+                conn.execute(
+                    """
+                    INSERT OR IGNORE INTO delivery_events (
+                        run_id, order_id, vehicle_id, driver_id, event_status, sim_time_min, event_source
+                    ) VALUES (?, ?, ?, ?, ?, -1, ?)
+                    """,
+                    (run_id, order_id, existing["vehicle_id"], existing["driver_id"], new_status, status_source),
+                )
             row = conn.execute(
                 "SELECT result_json FROM optimisation_runs WHERE run_id = ?", (run_id,)
             ).fetchone()
@@ -440,6 +467,118 @@ class RouteManager:
                     "UPDATE optimisation_runs SET result_json = ? WHERE run_id = ?",
                     (json.dumps(data), run_id),
                 )
+
+    def sync_run_statuses_to_clock(self, run_id: str, sim_time_min: int) -> dict[str, Any]:
+        """
+        Idempotently synchronise stop statuses, vehicle operational statuses, delivery events,
+        and saved clock time in SQLite to `sim_time_min` using one atomic transaction.
+        """
+        row = self.db.fetch_one("SELECT result_json FROM optimisation_runs WHERE run_id = ?", (run_id,))
+        if not row:
+            raise ValueError(f"Optimisation run '{run_id}' not found.")
+        run_bundle = json.loads(row["result_json"])
+        vehicles = self.fleet_mgr.list_vehicles()
+        drivers = self.db.fetch_all("SELECT * FROM drivers ORDER BY driver_id ASC")
+        assignments = self.get_run_assignments(run_id)
+        existing_by_order = {a["order_id"]: a for a in assignments}
+
+        tracking_state = evaluate_run_tracking_state(
+            run_bundle=run_bundle,
+            vehicles=vehicles,
+            drivers=drivers,
+            assignments=assignments,
+            sim_time_min=int(sim_time_min),
+            preserve_db_completed=True,
+        )
+
+        now_ts = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        ra_updates: list[tuple[Any, ...]] = []
+        order_updates: list[tuple[str, str]] = []
+        event_rows: list[tuple[Any, ...]] = []
+        veh_status_updates: list[tuple[str, str]] = []
+        did_by_vid: dict[str, str | None] = {}
+        new_status_by_order: dict[str, str] = {}
+
+        for vs in tracking_state["vehicle_states"]:
+            vid = vs["vehicle_id"]
+            did_by_vid[vid] = vs["driver_id"]
+            veh_row = next((v for v in vehicles if v["vehicle_id"] == vid), None)
+            if veh_row and veh_row.get("is_enabled", 1) == 1 and veh_row.get("status") in ("Active", "In Transit"):
+                veh_status_updates.append(("In Transit" if vs["is_in_transit"] else "Active", vid))
+
+            for stop in vs["stops"]:
+                oid = stop["order_id"]
+                target_status = stop["computed_status"]
+                src = stop["status_source"]
+                prev = existing_by_order.get(oid, {})
+                prev_status = prev.get("delivery_status")
+                prev_completed = prev.get("completed_at")
+
+                if target_status == "Delivered":
+                    completed_at = prev_completed if (prev_status == "Delivered" and prev_completed) else now_ts
+                else:
+                    completed_at = None
+
+                ra_updates.append((target_status, src, completed_at, vs["driver_id"], run_id, oid))
+                order_updates.append((target_status, oid))
+                new_status_by_order[oid] = target_status
+
+                if target_status in ("In Transit", "Delivered") and prev_status != target_status:
+                    event_rows.append(
+                        (run_id, oid, vid, vs["driver_id"], target_status, int(sim_time_min), src)
+                    )
+
+        for route in run_bundle.get("routes", []):
+            vid = route["vehicle_id"]
+            if not route.get("driver_id") and did_by_vid.get(vid):
+                route["driver_id"] = did_by_vid[vid]
+            for stop in route.get("stops", []):
+                if stop["order_id"] in new_status_by_order:
+                    stop["delivery_status"] = new_status_by_order[stop["order_id"]]
+
+        with self.db.connection() as conn:
+            if ra_updates:
+                conn.executemany(
+                    """
+                    UPDATE route_assignments
+                    SET delivery_status = ?, status_source = ?, completed_at = ?, driver_id = COALESCE(driver_id, ?)
+                    WHERE run_id = ? AND order_id = ?
+                    """,
+                    ra_updates,
+                )
+            if order_updates:
+                conn.executemany(
+                    "UPDATE orders SET status = ?, updated_at = CURRENT_TIMESTAMP WHERE order_id = ?",
+                    order_updates,
+                )
+            if veh_status_updates:
+                conn.executemany(
+                    "UPDATE vehicles SET status = ? WHERE vehicle_id = ?",
+                    veh_status_updates,
+                )
+            if event_rows:
+                conn.executemany(
+                    """
+                    INSERT OR IGNORE INTO delivery_events (
+                        run_id, order_id, vehicle_id, driver_id, event_status, sim_time_min, event_source
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?)
+                    """,
+                    event_rows,
+                )
+            conn.execute(
+                "UPDATE optimisation_runs SET result_json = ? WHERE run_id = ?",
+                (json.dumps(run_bundle), run_id),
+            )
+            conn.execute(
+                """
+                INSERT INTO app_config (key, value, updated_at)
+                VALUES ('sim_clock_minutes', ?, CURRENT_TIMESTAMP)
+                ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = CURRENT_TIMESTAMP
+                """,
+                (str(int(sim_time_min)),),
+            )
+
+        return tracking_state
 
 
 def build_routes_folium_map_with_meta(

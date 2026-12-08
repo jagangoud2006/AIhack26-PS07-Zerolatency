@@ -119,6 +119,22 @@ def render(db: DatabaseManager) -> None:
             )
             selected_vehicles = [v_labels[lbl] for lbl in selected_v_labels]
 
+            active_driver_ids = {d["driver_id"] for d in drv_mgr.list_drivers(active_only=True)}
+            seen_sel_drivers: dict[str, str] = {}
+            for sv in selected_vehicles:
+                s_did = sv.get("driver_id")
+                if not s_did or s_did not in active_driver_ids:
+                    st.warning(
+                        f"Vehicle {sv['vehicle_id']} ({sv['registration_number']}) has no active assigned driver."
+                    )
+                elif s_did in seen_sel_drivers:
+                    st.warning(
+                        f"Driver {s_did} is linked to both {seen_sel_drivers[s_did]} and {sv['vehicle_id']}. "
+                        "A driver cannot operate multiple active vehicles simultaneously."
+                    )
+                else:
+                    seen_sel_drivers[s_did] = sv["vehicle_id"]
+
             if eligible_drivers:
                 d_labels = {
                     f"{d['driver_id']} · {d['name']} ({d['phone']})": d

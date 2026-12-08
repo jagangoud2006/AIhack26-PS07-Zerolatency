@@ -178,7 +178,7 @@ class DriverManager:
             SELECT DISTINCT ra.vehicle_id, COALESCE(ra.driver_id, v.driver_id) AS resolved_driver_id
             FROM route_assignments ra
             LEFT JOIN vehicles v ON v.vehicle_id = ra.vehicle_id
-            WHERE ra.run_id = ? AND ra.delivery_status IN ('Assigned', 'In Transit')
+            WHERE ra.run_id = ? AND ra.delivery_status IN ('Pending', 'Assigned', 'In Transit')
             """,
             (target_run_id,),
         )
@@ -272,13 +272,19 @@ class DriverManager:
                 f"Vehicle '{new_vehicle_id}' capacity ({vehicle['max_capacity']:.0f} kg) is insufficient for route load ({route_load:.1f} kg)."
             )
 
+        if driver.get("warehouse_id") and vehicle.get("warehouse_id") and driver["warehouse_id"] != vehicle["warehouse_id"]:
+            raise ValueError(
+                f"Warehouse mismatch: driver '{new_driver_id}' ({driver['warehouse_id']}) and "
+                f"vehicle '{new_vehicle_id}' ({vehicle['warehouse_id']}) belong to different warehouses."
+            )
+
         # Prevent duplicate assignment on other active routes in the same run
         other_active = self.db.fetch_all(
             """
             SELECT DISTINCT ra.vehicle_id, COALESCE(ra.driver_id, v.driver_id) AS resolved_driver_id
             FROM route_assignments ra
             LEFT JOIN vehicles v ON v.vehicle_id = ra.vehicle_id
-            WHERE ra.run_id = ? AND ra.vehicle_id != ? AND ra.delivery_status IN ('Assigned', 'In Transit')
+            WHERE ra.run_id = ? AND ra.vehicle_id != ? AND ra.delivery_status IN ('Pending', 'Assigned', 'In Transit')
             """,
             (run_id, current_vehicle_id),
         )

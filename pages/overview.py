@@ -34,7 +34,7 @@ def render(db: DatabaseManager) -> None:
     order_mgr = OrderManager(db)
     fleet_mgr = FleetManager(db)
 
-    runs = route_mgr.list_runs(limit=25)
+    runs = route_mgr.list_runs(limit=50)
     all_orders = order_mgr.list_orders()
     vehicles = fleet_mgr.list_vehicles()
 

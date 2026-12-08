@@ -26,8 +26,12 @@ outputs/*.png
 .env
 .env.*
 !.env.example
+.streamlit/secrets.toml
 *.key
 *.pem
+
+# Logs
+*.log
 
 # IDE
 .vscode/*

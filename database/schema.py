@@ -101,7 +101,22 @@ CREATE TABLE IF NOT EXISTS route_assignments (
     leg_travel_min REAL NOT NULL,
     on_time INTEGER NOT NULL DEFAULT 1,
     delivery_status TEXT NOT NULL DEFAULT 'Pending',
+    status_source TEXT NOT NULL DEFAULT 'clock_sync',
     completed_at TEXT DEFAULT NULL,
+    FOREIGN KEY (run_id) REFERENCES optimisation_runs(run_id) ON DELETE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS delivery_events (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    run_id TEXT NOT NULL,
+    order_id TEXT NOT NULL,
+    vehicle_id TEXT NOT NULL,
+    driver_id TEXT DEFAULT NULL,
+    event_status TEXT NOT NULL CHECK (event_status IN ('Pending', 'Assigned', 'In Transit', 'Delivered', 'Failed')),
+    sim_time_min INTEGER NOT NULL,
+    event_source TEXT NOT NULL DEFAULT 'clock_sync',
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE(run_id, order_id, event_status, sim_time_min),
     FOREIGN KEY (run_id) REFERENCES optimisation_runs(run_id) ON DELETE CASCADE
 );
 
