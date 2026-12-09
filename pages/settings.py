@@ -122,3 +122,8 @@ def render(db: DatabaseManager) -> None:
                 st.session_state.pop("last_urgent_comparison", None)
                 st.success(f"Restored {res['orders_seeded']} orders and {res['vehicles_seeded']} vehicles.")
                 st.rerun()
+            st.caption(
+                "Storage notice: Edits are saved to local SQLite (`database/routeopt.db`). "
+                "Data persists with Docker volumes locally, but on Streamlit Community Cloud ephemeral storage "
+                "resets to the seeded demo dataset when the app restarts or redeploys."
+            )

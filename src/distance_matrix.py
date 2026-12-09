@@ -5,7 +5,9 @@ from __future__ import annotations
 import hashlib
 import json
 import math
+import tempfile
 import time
+from pathlib import Path
 from typing import Any
 
 import networkx as nx
@@ -133,17 +135,21 @@ def build_distance_and_time_matrix(
         max_snap_distance_m=max_snap_distance_m,
     )
     cache_key = _matrix_cache_key(expected_meta)
-    cache_file = ROAD_NETWORK_DIR / f"matrix_{cache_key}.json"
+    cache_filename = f"matrix_{cache_key}.json"
+    cache_dirs = [ROAD_NETWORK_DIR, Path(tempfile.gettempdir()) / "routeopt_road_cache"]
 
-    if use_disk_cache and graph is not None and cache_file.exists():
-        try:
-            cached = json.loads(cache_file.read_text(encoding="utf-8"))
-            if validate_cached_matrix(cached, expected_meta):
-                cached["cache_hit"] = True
-                cached["matrix_build_sec"] = round(time.perf_counter() - t0, 4)
-                return cached
-        except (OSError, ValueError):
-            pass
+    if use_disk_cache and graph is not None:
+        for cdir in cache_dirs:
+            cache_file = cdir / cache_filename
+            if cache_file.exists():
+                try:
+                    cached = json.loads(cache_file.read_text(encoding="utf-8"))
+                    if validate_cached_matrix(cached, expected_meta):
+                        cached["cache_hit"] = True
+                        cached["matrix_build_sec"] = round(time.perf_counter() - t0, 4)
+                        return cached
+                except (OSError, ValueError):
+                    pass
 
     dist_matrix: list[list[int]] = [[0] * n for _ in range(n)]
     time_matrix: list[list[int]] = [[0] * n for _ in range(n)]
@@ -296,10 +302,13 @@ def build_distance_and_time_matrix(
     }
 
     if use_disk_cache and graph is not None:
-        try:
-            ROAD_NETWORK_DIR.mkdir(parents=True, exist_ok=True)
-            cache_file.write_text(json.dumps(result), encoding="utf-8")
-        except OSError:
-            pass
+        payload = json.dumps(result)
+        for cdir in cache_dirs:
+            try:
+                cdir.mkdir(parents=True, exist_ok=True)
+                (cdir / cache_filename).write_text(payload, encoding="utf-8")
+                break
+            except OSError:
+                continue
 
     return result

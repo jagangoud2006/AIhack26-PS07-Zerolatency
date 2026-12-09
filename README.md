@@ -137,6 +137,22 @@ docker run -d --name routeopt-ai -p 8501:8501 \
 
 ---
 
+## 6B. Streamlit Community Cloud Deployment
+
+RouteOpt AI can be deployed directly from GitHub to **Streamlit Community Cloud** without modifying Docker settings:
+
+- **Repository:** `jagangoud2006/AIhack26-PS07-Zerolatency`
+- **Branch:** `main`
+- **Main file path:** `app.py`
+- **Python version (Advanced settings):** `3.11`
+- **Secrets:** None required by default (`Secrets` may remain empty).
+
+### Important Storage & Performance Notes for Cloud Hosting
+- **Ephemeral SQLite Storage:** Streamlit Community Cloud does not guarantee persistent local filesystem storage across container restarts, sleeps, or redeployments. When `database/routeopt.db` does not exist on startup, `DatabaseManager` and `seed_database_if_empty()` automatically create all tables, `WH-KNL-01`, 8 demo vehicles/drivers, and 100 Kurnool orders (`data/orders.csv`). Any new orders, edits, or runs created in the cloud UI may reset after reboot/redeploy. For permanent multi-user cloud persistence, a hosted database (e.g., PostgreSQL / Supabase) would be required.
+- **Bundled Road Graph:** `data/road_network/kurnool_drive.graphml` (`8.8 MB`, `8,873` nodes, `24,955` edges) is committed in Git and cached in-process (`@lru_cache`), avoiding Overpass downloads at startup (~`133 MB` active / `~237 MB` peak Python memory during a 100-stop solve). Distance-matrix JSON caches automatically fall back to system temp space if the repo mount is read-only.
+
+---
+
 ## 7. Data Sources, Attribution & Licences
 
 - **Code Licence:** MIT License ([LICENSE](LICENSE))

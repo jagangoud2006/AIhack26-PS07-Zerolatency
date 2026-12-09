@@ -47,3 +47,39 @@ def test_env_path_overrides_and_seed_graph_copy(tmp_path, monkeypatch):
         importlib.reload(cfg)
         importlib.reload(rn)
 
+
+def test_streamlit_cloud_config_and_temp_cache_fallback(tmp_path, monkeypatch):
+    import tempfile
+    import tomllib
+    from pathlib import Path
+    import src.distance_matrix as dm
+    from src.data_loader import generate_kurnool_orders, seed_database_if_empty
+
+    toml_path = Path(__file__).resolve().parent.parent / ".streamlit" / "config.toml"
+    parsed = tomllib.loads(toml_path.read_text(encoding="utf-8"))
+    server_cfg = parsed.get("server", {})
+    assert server_cfg.get("headless") is True
+    assert "port" not in server_cfg
+    assert "address" not in server_cfg
+
+    # Fresh DB bootstrap must create schema + seed once without overwriting existing data
+    fresh_db_path = tmp_path / "fresh_cloud.db"
+    db = DatabaseManager(fresh_db_path, auto_init=False)
+    first_seed = seed_database_if_empty(db, order_count=100)
+    assert first_seed == {"orders_seeded": 100, "vehicles_seeded": 8}
+    second_seed = seed_database_if_empty(db, order_count=100)
+    assert second_seed == {"orders_seeded": 0, "vehicles_seeded": 0}
+
+    # Distance matrix cache fallback cleanly serves from temp dir if ROAD_NETWORK_DIR cannot be written
+    unwritable_dir = tmp_path / "not_a_dir"
+    unwritable_dir.write_text("file blocking mkdir", encoding="utf-8")
+    temp_dir = tmp_path / "temp_cache"
+    monkeypatch.setattr(dm, "ROAD_NETWORK_DIR", unwritable_dir)
+    monkeypatch.setattr(tempfile, "gettempdir", lambda: str(temp_dir))
+
+    orders = generate_kurnool_orders(count=5, seed=2026)
+    res1 = dm.build_distance_and_time_matrix(cfg.DEFAULT_DEPOT, orders, use_disk_cache=True)
+    assert res1["cache_hit"] is False
+    res2 = dm.build_distance_and_time_matrix(cfg.DEFAULT_DEPOT, orders, use_disk_cache=True)
+    assert res2["cache_hit"] is True
+

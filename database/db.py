@@ -17,10 +17,11 @@ logger = logging.getLogger(__name__)
 class DatabaseManager:
     """Thread-safe SQLite database helper with schema initialization."""
 
-    def __init__(self, db_path: Path | str | None = None) -> None:
+    def __init__(self, db_path: Path | str | None = None, auto_init: bool = True) -> None:
         self.db_path = Path(db_path) if db_path is not None else DATABASE_PATH
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
-        self.init_db()
+        if auto_init or not self.db_path.exists():
+            self.init_db()
 
     @contextmanager
     def connection(self) -> Iterator[sqlite3.Connection]:
@@ -164,7 +165,7 @@ class DatabaseManager:
         )
 
 
-def get_db(db_path: Path | str | None = None) -> DatabaseManager:
+def get_db(db_path: Path | str | None = None, auto_init: bool = True) -> DatabaseManager:
     """Return a DatabaseManager instance."""
-    return DatabaseManager(db_path=db_path)
+    return DatabaseManager(db_path=db_path, auto_init=auto_init)
 

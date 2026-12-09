@@ -9,9 +9,30 @@ import streamlit as st
 
 from database.db import get_db
 from pages import analytics, fleet, optimisation, orders, overview, settings, tracking, urgent_orders
-from src.config import ASSETS_DIR
+from src.config import ASSETS_DIR, DATABASE_PATH
 from src.data_loader import seed_database_if_empty
 from src.road_network import get_road_network
+
+
+@st.cache_data(show_spinner=False)
+def _load_static_text(file_path_str: str) -> str:
+    """Cache static stylesheet text across Streamlit reruns."""
+    return Path(file_path_str).read_text(encoding="utf-8")
+
+
+@st.cache_data(show_spinner=False)
+def _load_logo_b64(file_path_str: str) -> str:
+    """Cache base64-encoded sidebar logo across Streamlit reruns."""
+    return base64.b64encode(Path(file_path_str).read_bytes()).decode("ascii")
+
+
+@st.cache_resource(show_spinner=False)
+def _bootstrap_database(db_path_str: str) -> bool:
+    """Initialize SQLite schema and seed demo records once per DB path per server process."""
+    boot_db = get_db(db_path_str, auto_init=True)
+    seed_database_if_empty(boot_db, order_count=100)
+    return True
+
 
 st.set_page_config(
     page_title="RouteOpt AI | Last-Mile Delivery Optimisation",
@@ -20,14 +41,17 @@ st.set_page_config(
     initial_sidebar_state="expanded",
 )
 
-# Load custom SaaS CSS
+# Load custom SaaS CSS (cached across reruns)
 css_path = ASSETS_DIR / "styles.css"
 if css_path.exists():
-    st.markdown(f"<style>{css_path.read_text(encoding='utf-8')}</style>", unsafe_allow_html=True)
+    st.markdown(f"<style>{_load_static_text(str(css_path))}</style>", unsafe_allow_html=True)
 
-# Initialize SQLite database & seed deterministic Kurnool demo dataset if empty
-db = get_db()
-seed_database_if_empty(db, order_count=100)
+# Initialize SQLite database & seed deterministic Kurnool demo dataset if missing/empty
+db_path_str = str(DATABASE_PATH)
+if not DATABASE_PATH.exists():
+    _bootstrap_database.clear()
+_bootstrap_database(db_path_str)
+db = get_db(db_path_str, auto_init=False)
 
 PAGES = {
     "Overview": overview.render,
@@ -47,7 +71,7 @@ with st.sidebar:
     logo_file = ASSETS_DIR / "logo.png"
     logo_html = ""
     if logo_file.exists():
-        logo_b64 = base64.b64encode(logo_file.read_bytes()).decode("ascii")
+        logo_b64 = _load_logo_b64(str(logo_file))
         logo_html = (
             '<div style="width:46px;height:46px;border-radius:10px;background:#FFFFFF;'
             'padding:3px;flex-shrink:0;display:flex;align-items:center;justify-content:center;'
